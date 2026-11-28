@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <RootNamespace>JustyBase.Parquet</RootNamespace>
+    <AssemblyName>JustyBase.Parquet</AssemblyName>
+    <!-- Internal implementation detail of JustyBase.ImportExport: built from source,
+         shipped inside that package's lib folder, never published on its own. -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+</Project>

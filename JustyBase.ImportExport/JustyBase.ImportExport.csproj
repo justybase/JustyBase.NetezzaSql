@@ -11,11 +11,28 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\JustyBase.NetezzaDdl\JustyBase.NetezzaDdl.csproj" />
-    <PackageReference Include="Parquet.Net" />
+    <!-- Built from the sibling folder and bundled into this package's lib folder.
+         PrivateAssets keeps it out of the .nuspec dependency list so the package
+         can be published and consumed without a separate JustyBase.Parquet package. -->
+    <ProjectReference Include="..\JustyBase.Parquet\JustyBase.Parquet.csproj" PrivateAssets="all" />
     <PackageReference Include="Sylvan.Data.Csv" />
     <None Include="..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="JustyBase.NetezzaSql.Tests" />
   </ItemGroup>
+
+  <PropertyGroup>
+    <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);IncludeParquetWriterInPackage</TargetsForTfmSpecificBuildOutput>
+  </PropertyGroup>
+
+  <Target Name="IncludeParquetWriterInPackage" DependsOnTargets="ResolveReferences">
+    <ItemGroup>
+      <ParquetReference Include="@(ReferenceCopyLocalPaths)"
+                        Condition="'%(ReferenceCopyLocalPaths.ReferenceSourceTarget)' == 'ProjectReference' and '%(ReferenceCopyLocalPaths.Filename)' == 'JustyBase.Parquet'" />
+      <BuildOutputInPackage Include="@(ParquetReference)" />
+      <BuildOutputInPackage Include="@(ParquetReference->'%(RootDir)%(Directory)%(Filename).xml')"
+                            Condition="Exists('%(Identity)')" />
+    </ItemGroup>
+  </Target>
 </Project>

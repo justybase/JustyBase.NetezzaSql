@@ -34,6 +34,7 @@
     <Compile Remove="JustyBase.Sqlite\**\*.cs" />
     <Compile Remove="JustyBase.Core\**\*.cs" />
     <Compile Remove="JustyBase.ImportExport\**\*.cs" />
+    <Compile Remove="JustyBase.Parquet\**\*.cs" />
     <Compile Remove="JustyBase.Ai\**\*.cs" />
     <Compile Remove="JustyBase.Ai.Contracts\**\*.cs" />
     <Compile Remove="JustyBase.Ai.Embedded\**\*.cs" />

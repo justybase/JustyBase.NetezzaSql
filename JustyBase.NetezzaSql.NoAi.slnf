@@ -8,6 +8,7 @@
       "JustyBase.Netezza/JustyBase.Netezza.csproj",
       "JustyBase.Core/JustyBase.Core.csproj",
       "JustyBase.ImportExport/JustyBase.ImportExport.csproj",
+      "JustyBase.Parquet/JustyBase.Parquet.csproj",
       "JustyBase.Sqlite/JustyBase.Sqlite.csproj",
       "samples/JustyBase.NetezzaSql.Sample/JustyBase.NetezzaSql.Sample.csproj",
       "tests/JustyBase.NetezzaSql.Tests/JustyBase.NetezzaSql.Tests.csproj",

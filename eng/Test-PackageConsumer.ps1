@@ -43,6 +43,7 @@ using JustyBase.NetezzaDdl;
 using JustyBase.NetezzaSqlParser.Ast;
 using JustyBase.NetezzaSqlParser.Dialects;
 using JustyBase.NetezzaSqlParser.Lexer;
+using JustyBase.Parquet;
 
 Console.WriteLine(NzLexer.Tokenize("SELECT 1").Count());
 Console.WriteLine(NetezzaNameHelper.QuoteNameIfNeeded("sample"));
@@ -50,6 +51,7 @@ Console.WriteLine(NetezzaCatalogSql.GetSchemasSql("SAMPLE"));
 Console.WriteLine(NetezzaResult<int>.Ok(42).Value);
 Console.WriteLine(new SqlRiskAnalysisService().Analyze("UPDATE t SET a=1").Count);
 Console.WriteLine(typeof(CsvExportWriter).FullName);
+Console.WriteLine(typeof(ParquetDataReaderWriter).FullName);
 var accessParser = DialectRuntime.CreateParser(
     DialectRuntime.Tokenize("SELECT TOP 1 [name] FROM [orders]", SqlDialect.Access).ToArray(),
     SqlDialect.Access);

@@ -13,6 +13,7 @@ The solution ships ten NuGet libraries:
 | `JustyBase.Sqlite` | UI-agnostic SQLite metadata, parser schema, and DDL integration components. |
 | `JustyBase.Core` | Shared host-agnostic app core: risk analysis, scripting dialect, execution contracts, schema cache/catalog ports. |
 | `JustyBase.ImportExport` | Shared Netezza import engines and tabular export writers used by Avalonia and Legacy hosts. |
+| `JustyBase.Parquet` | Internal source-only project bundled into the `JustyBase.ImportExport` package; not published separately. |
 | `JustyBase.Ai.Contracts` | Dependency-free chat models, host ports, and the SQL-execution error store shared by AI and no-AI hosts. No AI SDK, Copilot, OpenAI, or embedded-runtime dependencies. |
 | `JustyBase.Ai` | UI-agnostic AI chat logic: chat service, tool executor, OpenAI-compatible and Codex backends, prompt building, and chat model contracts. |
 | `JustyBase.Ai.Embedded` | Embedded llama.cpp (`llama-server`) GGUF model management for FIM inline completion and AI chat. |
@@ -127,7 +128,7 @@ Optional database-backed smoke tests:
 
 ## Create NuGet packages
 
-Pack all ten libraries under the same `PackageVersion` (default from `Directory.Build.props`):
+Pack all ten libraries under the same `PackageVersion` (default from `Directory.Build.props`). `JustyBase.Parquet` is not packable: it is compiled into `JustyBase.ImportExport.dll`'s package folder from the sibling source and never published on its own.
 
 ```powershell
 dotnet pack .\JustyBase.NetezzaSql.sln -c Release -o .\artifacts
