@@ -88,6 +88,13 @@ public interface IGitService
     Task<IReadOnlyList<GitCommitInfo>> GetFileHistoryAsync(string repoPath, string filePath, int maxCount = 30, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Per-line attribution (<c>git blame --porcelain</c>) for a file at
+    /// <paramref name="commitHash"/> (HEAD when null). Uncommitted lines carry the
+    /// all-zero hash. Works for tracked files; untracked files blame empty.
+    /// </summary>
+    Task<IReadOnlyList<GitBlameLine>> GetBlameAsync(string repoPath, string filePath, string? commitHash = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Loads left/right text for a side-by-side diff of <paramref name="file"/>.
     /// </summary>
     Task<GitFileContents> GetFileContentsAsync(string repoPath, GitFileStatus file, CancellationToken cancellationToken = default);

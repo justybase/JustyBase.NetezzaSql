@@ -62,7 +62,54 @@ public sealed record GitCommitInfo(
     string ShortHash,
     string Author,
     DateTimeOffset AuthorDate,
-    string Subject);
+    string Subject)
+{
+    /// <summary>Parent commit hashes (empty for root commits).</summary>
+    public IReadOnlyList<string> Parents { get; init; } = [];
+
+    /// <summary>Raw <c>%d</c> decorations (trimmed), e.g. "HEAD -> main, origin/main, tag: v1.0".</summary>
+    public string Decorations { get; init; } = string.Empty;
+
+    /// <summary>Signature verification status from <c>%G?</c>.</summary>
+    public GitSignatureStatus SignatureStatus { get; init; } = GitSignatureStatus.None;
+}
+
+/// <summary>Verification result of a commit signature (<c>git log --format=%G?</c>).</summary>
+public enum GitSignatureStatus
+{
+    None,
+    Good,
+    GoodUnknownSigner,
+    Bad,
+    Expired,
+    ExpiredKey,
+    Revoked,
+    CannotCheck,
+    Unknown
+}
+
+public enum GitDecorationKind
+{
+    Head,
+    Branch,
+    RemoteBranch,
+    Tag,
+    Other
+}
+
+public sealed record GitDecorationItem(string Label, GitDecorationKind Kind);
+
+/// <summary>One line of <c>git blame --porcelain</c> output.</summary>
+public sealed record GitBlameLine(
+    int LineNumber,
+    int OriginalLineNumber,
+    string CommitHash,
+    string ShortHash,
+    string Author,
+    DateTimeOffset AuthorDate,
+    string Summary,
+    string Text,
+    bool IsBoundary);
 
 public sealed record GitBranchInfo(
     string Name,

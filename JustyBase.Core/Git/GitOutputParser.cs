@@ -5,7 +5,7 @@ namespace JustyBase.Core.Git;
 /// <summary>Parses porcelain status and custom log formats from system git output.</summary>
 public static class GitOutputParser
 {
-    public const string LogFormat = "%H%x09%h%x09%an%x09%aI%x09%s";
+    public const string LogFormat = "%H%x09%h%x09%P%x09%an%x09%aI%x09%d%x09%G?%x09%s";
 
     public static IReadOnlyList<GitFileStatus> ParsePorcelainStatus(string output)
     {
@@ -134,22 +134,202 @@ public static class GitOutputParser
             if (parts.Length < 5)
                 continue;
 
-            if (!DateTimeOffset.TryParse(parts[3], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset date))
-                date = DateTimeOffset.MinValue;
-
-            string subject = parts.Length == 5
+            // Current format: %H %h %P %an %aI %d %G? %s. The legacy 5-field format
+            // (%H %h %an %aI %s) is still accepted for robustness.
+            bool legacy = parts.Length == 5;
+            string parentsField = legacy ? string.Empty : parts[2];
+            string author = legacy ? parts[2] : parts[3];
+            string dateField = legacy ? parts[3] : parts[4];
+            string decorations = legacy ? string.Empty : parts[5].Trim();
+            GitSignatureStatus signature = legacy || parts[6].Length == 0
+                ? GitSignatureStatus.None
+                : MapSignatureStatus(parts[6][0]);
+            string subject = legacy
                 ? parts[4]
-                : string.Join('\t', parts.Skip(4));
+                : string.Join('\t', parts.Skip(7));
+
+            if (!DateTimeOffset.TryParse(dateField, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset date))
+                date = DateTimeOffset.MinValue;
 
             results.Add(new GitCommitInfo(
                 Hash: parts[0],
                 ShortHash: parts[1],
-                Author: parts[2],
+                Author: author,
                 AuthorDate: date,
-                Subject: subject));
+                Subject: subject)
+            {
+                Parents = parentsField.Length == 0
+                    ? []
+                    : parentsField.Split(' ', StringSplitOptions.RemoveEmptyEntries),
+                Decorations = decorations,
+                SignatureStatus = signature,
+            });
         }
 
         return results;
+    }
+
+    /// <summary>Maps the <c>%G?</c> verification letter to a <see cref="GitSignatureStatus"/>.</summary>
+    public static GitSignatureStatus MapSignatureStatus(char code) => code switch
+    {
+        'G' => GitSignatureStatus.Good,
+        'U' => GitSignatureStatus.GoodUnknownSigner,
+        'B' => GitSignatureStatus.Bad,
+        'X' => GitSignatureStatus.Expired,
+        'Y' => GitSignatureStatus.ExpiredKey,
+        'R' => GitSignatureStatus.Revoked,
+        'E' => GitSignatureStatus.CannotCheck,
+        'N' => GitSignatureStatus.None,
+        _ => GitSignatureStatus.Unknown,
+    };
+
+    /// <summary>Parses a raw <c>%d</c> decoration list such as "(HEAD -> main, origin/main, tag: v1.0)".</summary>
+    public static IReadOnlyList<GitDecorationItem> ParseDecorations(string? decorations)
+    {
+        string trimmed = (decorations ?? string.Empty).Trim().TrimStart('(').TrimEnd(')');
+        if (trimmed.Length == 0)
+            return [];
+
+        var results = new List<GitDecorationItem>();
+        foreach (string rawPart in trimmed.Split(", ", StringSplitOptions.RemoveEmptyEntries))
+        {
+            string part = rawPart.Trim();
+            if (part.StartsWith("HEAD -> ", StringComparison.Ordinal))
+            {
+                results.Add(new GitDecorationItem(part["HEAD -> ".Length..], GitDecorationKind.Head));
+            }
+            else if (part == "HEAD")
+            {
+                results.Add(new GitDecorationItem(part, GitDecorationKind.Head));
+            }
+            else if (part.StartsWith("tag: ", StringComparison.Ordinal))
+            {
+                results.Add(new GitDecorationItem(part["tag: ".Length..], GitDecorationKind.Tag));
+            }
+            else if (part.Contains('/'))
+            {
+                results.Add(new GitDecorationItem(part, GitDecorationKind.RemoteBranch));
+            }
+            else if (part.Length > 0)
+            {
+                results.Add(new GitDecorationItem(part, GitDecorationKind.Branch));
+            }
+        }
+
+        return results;
+    }
+
+    /// <summary>Parses <c>git blame --porcelain</c> output into per-line attribution.</summary>
+    public static IReadOnlyList<GitBlameLine> ParseBlame(string? output)
+    {
+        if (string.IsNullOrWhiteSpace(output))
+            return [];
+
+        var results = new List<GitBlameLine>();
+        string hash = string.Empty;
+        int originalLine = 0;
+        int finalLine = 0;
+        string author = string.Empty;
+        long authorTime = 0;
+        string authorTz = string.Empty;
+        string summary = string.Empty;
+        bool boundary = false;
+
+        using var reader = new StringReader(output);
+        string? line;
+        while ((line = reader.ReadLine()) is not null)
+        {
+            if (line.Length > 0 && line[0] == '\t')
+            {
+                results.Add(new GitBlameLine(
+                    LineNumber: finalLine,
+                    OriginalLineNumber: originalLine,
+                    CommitHash: hash,
+                    ShortHash: hash.Length >= 7 ? hash[..7] : hash,
+                    Author: author,
+                    AuthorDate: ParseBlameDate(authorTime, authorTz),
+                    Summary: summary,
+                    Text: line[1..],
+                    IsBoundary: boundary));
+                continue;
+            }
+
+            if (TryParseBlameHeader(line, out string parsedHash, out int parsedOriginal, out int parsedFinal))
+            {
+                hash = parsedHash;
+                originalLine = parsedOriginal;
+                finalLine = parsedFinal;
+                author = string.Empty;
+                authorTime = 0;
+                authorTz = string.Empty;
+                summary = string.Empty;
+                boundary = false;
+                continue;
+            }
+
+            if (line.StartsWith("author ", StringComparison.Ordinal))
+            {
+                author = line["author ".Length..];
+            }
+            else if (line.StartsWith("author-time ", StringComparison.Ordinal))
+            {
+                long.TryParse(line["author-time ".Length..], out authorTime);
+            }
+            else if (line.StartsWith("author-tz ", StringComparison.Ordinal))
+            {
+                authorTz = line["author-tz ".Length..];
+            }
+            else if (line.StartsWith("summary ", StringComparison.Ordinal))
+            {
+                summary = line["summary ".Length..];
+            }
+            else if (line == "boundary")
+            {
+                boundary = true;
+            }
+        }
+
+        return results;
+    }
+
+    private static bool TryParseBlameHeader(string line, out string hash, out int originalLine, out int finalLine)
+    {
+        hash = string.Empty;
+        originalLine = 0;
+        finalLine = 0;
+
+        string[] parts = line.Split(' ');
+        if (parts.Length != 4 || parts[0].Length == 0 || !parts[0].All(Uri.IsHexDigit))
+        {
+            return false;
+        }
+
+        if (!int.TryParse(parts[1], out originalLine) || !int.TryParse(parts[2], out finalLine))
+        {
+            return false;
+        }
+
+        hash = parts[0];
+        return true;
+    }
+
+    private static DateTimeOffset ParseBlameDate(long unixSeconds, string tz)
+    {
+        TimeSpan offset = TimeSpan.Zero;
+        if (tz.Length == 5 && int.TryParse(tz[1..3], out int hours) && int.TryParse(tz[3..5], out int minutes))
+        {
+            var magnitude = new TimeSpan(hours, minutes, 0);
+            offset = tz[0] == '-' ? -magnitude : magnitude;
+        }
+
+        try
+        {
+            return DateTimeOffset.FromUnixTimeSeconds(unixSeconds).ToOffset(offset);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return DateTimeOffset.MinValue;
+        }
     }
 
     public static IReadOnlyList<GitBranchInfo> ParseBranches(string output)

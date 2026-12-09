@@ -46,8 +46,8 @@ public sealed class GitOutputParserTests
     public void ParseLog_parses_custom_tab_format()
     {
         const string output =
-            "abcdef1234567890\tabcdef1\tAlice\t2024-01-15T10:00:00+01:00\tfeat: add panel\n" +
-            "1111222233334444\t1111222\tBob\t2024-02-01T12:30:00Z\tfix: tip\twith tab";
+            "abcdef1234567890\tabcdef1\t9999aaaabbbbcccc dddd111122223333\tAlice\t2024-01-15T10:00:00+01:00\t (HEAD -> main, origin/main, tag: v1.0)\tG\tfeat: add panel\n" +
+            "1111222233334444\t1111222\t\tBob\t2024-02-01T12:30:00Z\t\tN\tfix: tip\twith tab";
 
         IReadOnlyList<GitCommitInfo> commits = GitOutputParser.ParseLog(output);
 
@@ -57,8 +57,108 @@ public sealed class GitOutputParserTests
         Assert.Equal("Alice", commits[0].Author);
         Assert.Equal("feat: add panel", commits[0].Subject);
         Assert.Equal(new DateTimeOffset(2024, 1, 15, 10, 0, 0, TimeSpan.FromHours(1)), commits[0].AuthorDate);
+        Assert.Equal(["9999aaaabbbbcccc", "dddd111122223333"], commits[0].Parents);
+        Assert.Equal("(HEAD -> main, origin/main, tag: v1.0)", commits[0].Decorations);
+        Assert.Equal(GitSignatureStatus.Good, commits[0].SignatureStatus);
 
         Assert.Equal("fix: tip\twith tab", commits[1].Subject);
+        Assert.Empty(commits[1].Parents);
+        Assert.Equal(string.Empty, commits[1].Decorations);
+        Assert.Equal(GitSignatureStatus.None, commits[1].SignatureStatus);
+    }
+
+    [Fact]
+    public void ParseLog_accepts_legacy_five_field_format()
+    {
+        const string output =
+            "abcdef1234567890\tabcdef1\tAlice\t2024-01-15T10:00:00+01:00\tfeat: add panel";
+
+        IReadOnlyList<GitCommitInfo> commits = GitOutputParser.ParseLog(output);
+
+        Assert.Single(commits);
+        Assert.Equal("Alice", commits[0].Author);
+        Assert.Equal("feat: add panel", commits[0].Subject);
+        Assert.Empty(commits[0].Parents);
+        Assert.Equal(GitSignatureStatus.None, commits[0].SignatureStatus);
+    }
+
+    [Fact]
+    public void ParseDecorations_classifies_refs()
+    {
+        IReadOnlyList<GitDecorationItem> items =
+            GitOutputParser.ParseDecorations(" (HEAD -> main, origin/main, tag: v1.0, feature/x, local-branch)");
+
+        Assert.Equal(5, items.Count);
+        Assert.Equal(new GitDecorationItem("main", GitDecorationKind.Head), items[0]);
+        Assert.Equal(new GitDecorationItem("origin/main", GitDecorationKind.RemoteBranch), items[1]);
+        Assert.Equal(new GitDecorationItem("v1.0", GitDecorationKind.Tag), items[2]);
+        Assert.Equal(new GitDecorationItem("feature/x", GitDecorationKind.RemoteBranch), items[3]);
+        Assert.Equal(new GitDecorationItem("local-branch", GitDecorationKind.Branch), items[4]);
+
+        Assert.Empty(GitOutputParser.ParseDecorations(string.Empty));
+        Assert.Empty(GitOutputParser.ParseDecorations(null));
+    }
+
+    [Theory]
+    [InlineData('G', GitSignatureStatus.Good)]
+    [InlineData('U', GitSignatureStatus.GoodUnknownSigner)]
+    [InlineData('B', GitSignatureStatus.Bad)]
+    [InlineData('X', GitSignatureStatus.Expired)]
+    [InlineData('Y', GitSignatureStatus.ExpiredKey)]
+    [InlineData('R', GitSignatureStatus.Revoked)]
+    [InlineData('E', GitSignatureStatus.CannotCheck)]
+    [InlineData('N', GitSignatureStatus.None)]
+    [InlineData('?', GitSignatureStatus.Unknown)]
+    public void MapSignatureStatus_maps_git_letters(char code, GitSignatureStatus expected) =>
+        Assert.Equal(expected, GitOutputParser.MapSignatureStatus(code));
+
+    [Fact]
+    public void ParseBlame_parses_porcelain_blocks()
+    {
+        const string output =
+            "abcdef1234567890abcdef1234567890abcdef12 1 1 2\n" +
+            "author Alice\n" +
+            "author-mail <alice@example.com>\n" +
+            "author-time 1705312800\n" +
+            "author-tz +0100\n" +
+            "committer Alice\n" +
+            "committer-mail <alice@example.com>\n" +
+            "committer-time 1705312800\n" +
+            "committer-tz +0100\n" +
+            "summary feat: add panel\n" +
+            "filename src/A.cs\n" +
+            "\thello world\n" +
+            "abcdef1234567890abcdef1234567890abcdef12 2 2 1\n" +
+            "author Alice\n" +
+            "author-time 1705312800\n" +
+            "author-tz +0100\n" +
+            "summary feat: add panel\n" +
+            "filename src/A.cs\n" +
+            "\tsecond line\n" +
+            "0000000000000000000000000000000000000000 7 3 1\n" +
+            "author Not Committed Yet\n" +
+            "author-time 1700000000\n" +
+            "author-tz -0500\n" +
+            "summary Version of src/A.cs from src/A.cs\n" +
+            "filename src/A.cs\n" +
+            "\tuncommitted line\n";
+
+        IReadOnlyList<GitBlameLine> lines = GitOutputParser.ParseBlame(output);
+
+        Assert.Equal(3, lines.Count);
+        Assert.Equal(1, lines[0].LineNumber);
+        Assert.Equal("abcdef1", lines[0].ShortHash);
+        Assert.Equal("Alice", lines[0].Author);
+        Assert.Equal("feat: add panel", lines[0].Summary);
+        Assert.Equal("hello world", lines[0].Text);
+        Assert.False(lines[0].IsBoundary);
+        Assert.Equal(TimeSpan.FromHours(1), lines[0].AuthorDate.Offset);
+
+        Assert.Equal(3, lines[2].LineNumber);
+        Assert.Equal(7, lines[2].OriginalLineNumber);
+        Assert.Equal("0000000", lines[2].ShortHash);
+        Assert.Equal("uncommitted line", lines[2].Text);
+        Assert.Equal(TimeSpan.FromHours(-5), lines[2].AuthorDate.Offset);
     }
 
     [Fact]

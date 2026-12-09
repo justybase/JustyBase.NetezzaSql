@@ -305,7 +305,7 @@ public sealed class SystemGitService : IGitService
     {
         int count = Math.Clamp(maxCount, 1, 500);
         int skipCount = Math.Max(0, skip);
-        var args = new List<string> { "log", $"-n{count}", $"--pretty=format:{GitOutputParser.LogFormat}" };
+        var args = new List<string> { "log", $"-n{count}", "--topo-order", $"--pretty=format:{GitOutputParser.LogFormat}" };
         if (skipCount > 0)
             args.Add($"--skip={skipCount}");
         GitCommandResult result = await RunAsync(repoPath, args, cancellationToken).ConfigureAwait(false);
@@ -419,11 +419,29 @@ public sealed class SystemGitService : IGitService
         string relative = MakeRelative(repoPath, filePath);
         GitCommandResult result = await RunAsync(
             repoPath,
-            ["log", $"-n{count}", "--follow", $"--pretty=format:{GitOutputParser.LogFormat}", "--", relative],
+            ["log", $"-n{count}", "--topo-order", "--follow", $"--pretty=format:{GitOutputParser.LogFormat}", "--", relative],
             cancellationToken).ConfigureAwait(false);
 
         return result.Succeeded
             ? GitOutputParser.ParseLog(result.StandardOutput)
+            : [];
+    }
+
+    public async Task<IReadOnlyList<GitBlameLine>> GetBlameAsync(string repoPath, string filePath, string? commitHash = null, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+            return [];
+
+        string relative = MakeRelative(repoPath, filePath);
+        var args = new List<string> { "blame", "--porcelain" };
+        if (!string.IsNullOrWhiteSpace(commitHash))
+            args.Add(commitHash.Trim());
+        args.Add("--");
+        args.Add(relative);
+
+        GitCommandResult result = await RunAsync(repoPath, args, cancellationToken).ConfigureAwait(false);
+        return result.Succeeded
+            ? GitOutputParser.ParseBlame(result.StandardOutput)
             : [];
     }
 
