@@ -40,6 +40,7 @@ public sealed class CatalogSqlSurfaceCoverageTests
             CatalogSql.GetDistributionKeysSql(database, "admin", "orders"),
             CatalogSql.GetOrganizeColumnsSql(database, "admin", "orders"),
             CatalogSql.GetTableKeysSql(database, "admin", "orders"),
+            CatalogSql.GetSchemaKeysSql(database, "admin"),
             CatalogSql.GetLegacyKeysSql(database),
             CatalogSql.GetBulkRelationKeysSql(database),
             CatalogSql.GetLegacyDistributionColumnsSql(database),

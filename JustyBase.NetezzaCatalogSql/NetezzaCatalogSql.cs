@@ -265,6 +265,39 @@ public static partial class NetezzaCatalogSql
     }
 
     /// <summary>
+    /// Key constraints (PK/FK/UNIQUE) for every relation in one schema.
+    /// One query per schema keeps per-schema features (schema diagrams/ERD) free of
+    /// N+1 catalog fetches on databases with many tables.
+    /// </summary>
+    public static string GetSchemaKeysSql(string database, string schema)
+    {
+        database = NormalizeDatabaseIdentifier(database, nameof(database));
+        ArgumentException.ThrowIfNullOrWhiteSpace(schema, nameof(schema));
+
+        string schemaLiteral = EscapeSqlLiteral(schema.ToUpperInvariant());
+
+        return
+            $"""
+            SELECT 
+                X.SCHEMA
+                , X.RELATION
+                , X.CONSTRAINTNAME
+                , X.CONTYPE
+                , X.ATTNAME
+                , X.PKDATABASE
+                , X.PKSCHEMA
+                , X.PKRELATION
+                , X.PKATTNAME
+                , X.UPDT_TYPE
+                , X.DEL_TYPE
+            FROM {database}.._V_RELATION_KEYDATA X
+            WHERE X.OBJID NOT IN (4,5)
+                AND UPPER(X.SCHEMA) = '{schemaLiteral}'
+            ORDER BY X.SCHEMA, X.RELATION, X.CONSTRAINTNAME, X.CONSEQ
+            """;
+    }
+
+    /// <summary>
     /// Distribution and organize column sequences for every table in one database
     /// (Legacy host shape: OBJID/ATTNAME keyed, feeds DISTSEQNO/ORGSEQNO on column rows
     /// consumed by Legacy DDL generation).

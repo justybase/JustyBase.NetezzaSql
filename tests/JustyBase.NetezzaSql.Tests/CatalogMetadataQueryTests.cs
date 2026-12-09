@@ -32,4 +32,24 @@ public sealed class CatalogMetadataQueryTests
         Assert.Contains("''", sql);
         Assert.DoesNotContain($"'{value}'", sql);
     }
+
+    [Fact]
+    public void SchemaKeysQuery_CoversTheWholeSchemaWithoutARelationFilter()
+    {
+        var sql = CatalogSql.GetSchemaKeysSql("sample_db", "admin");
+
+        Assert.Contains("SAMPLE_DB.._V_RELATION_KEYDATA", sql);
+        Assert.Contains("UPPER(X.SCHEMA) = 'ADMIN'", sql);
+        Assert.Contains("ORDER BY X.SCHEMA, X.RELATION, X.CONSTRAINTNAME, X.CONSEQ", sql);
+        Assert.DoesNotContain("X.RELATION) =", sql);
+    }
+
+    [Fact]
+    public void SchemaKeysQuery_EscapesTheSchemaLiteral()
+    {
+        var sql = CatalogSql.GetSchemaKeysSql("DB", "AD'MIN");
+
+        Assert.Contains("'AD''MIN'", sql);
+        Assert.DoesNotContain("'AD'MIN'", sql);
+    }
 }
