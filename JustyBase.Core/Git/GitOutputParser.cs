@@ -226,6 +226,7 @@ public static class GitOutputParser
             return [];
 
         var results = new List<GitBlameLine>();
+        var metadata = new Dictionary<string, (string Author, long Time, string Tz, string Summary, bool Boundary)>(StringComparer.Ordinal);
         string hash = string.Empty;
         int originalLine = 0;
         int finalLine = 0;
@@ -234,6 +235,14 @@ public static class GitOutputParser
         string authorTz = string.Empty;
         string summary = string.Empty;
         bool boundary = false;
+
+        void RememberMetadata()
+        {
+            if (hash.Length > 0)
+            {
+                metadata[hash] = (author, authorTime, authorTz, summary, boundary);
+            }
+        }
 
         using var reader = new StringReader(output);
         string? line;
@@ -259,33 +268,52 @@ public static class GitOutputParser
                 hash = parsedHash;
                 originalLine = parsedOriginal;
                 finalLine = parsedFinal;
-                author = string.Empty;
-                authorTime = 0;
-                authorTz = string.Empty;
-                summary = string.Empty;
-                boundary = false;
+                // Commit metadata is emitted once per commit, not for every continuation
+                // group of the same commit; restore it instead of showing blank authors.
+                if (metadata.TryGetValue(hash, out var cached))
+                {
+                    author = cached.Author;
+                    authorTime = cached.Time;
+                    authorTz = cached.Tz;
+                    summary = cached.Summary;
+                    boundary = cached.Boundary;
+                }
+                else
+                {
+                    author = string.Empty;
+                    authorTime = 0;
+                    authorTz = string.Empty;
+                    summary = string.Empty;
+                    boundary = false;
+                }
+
                 continue;
             }
 
             if (line.StartsWith("author ", StringComparison.Ordinal))
             {
                 author = line["author ".Length..];
+                RememberMetadata();
             }
             else if (line.StartsWith("author-time ", StringComparison.Ordinal))
             {
                 long.TryParse(line["author-time ".Length..], out authorTime);
+                RememberMetadata();
             }
             else if (line.StartsWith("author-tz ", StringComparison.Ordinal))
             {
                 authorTz = line["author-tz ".Length..];
+                RememberMetadata();
             }
             else if (line.StartsWith("summary ", StringComparison.Ordinal))
             {
                 summary = line["summary ".Length..];
+                RememberMetadata();
             }
             else if (line == "boundary")
             {
                 boundary = true;
+                RememberMetadata();
             }
         }
 
@@ -299,7 +327,9 @@ public static class GitOutputParser
         finalLine = 0;
 
         string[] parts = line.Split(' ');
-        if (parts.Length != 4 || parts[0].Length == 0 || !parts[0].All(Uri.IsHexDigit))
+        // The first group of a commit carries a 4th field (line count); continuation
+        // groups inside the same commit repeat only "<sha> <original> <final>".
+        if (parts.Length is not (3 or 4) || parts[0].Length == 0 || !parts[0].All(Uri.IsHexDigit))
         {
             return false;
         }

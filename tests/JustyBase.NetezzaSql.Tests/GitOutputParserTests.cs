@@ -162,6 +162,36 @@ public sealed class GitOutputParserTests
     }
 
     [Fact]
+    public void ParseBlame_continuation_headers_update_lines_and_reuse_metadata()
+    {
+        const string hash = "abcdef1234567890abcdef1234567890abcdef12";
+        string output =
+            $"{hash} 1 1 1\n" +
+            "author Alice\n" +
+            "author-time 1705312800\n" +
+            "author-tz +0100\n" +
+            "summary feat: add panel\n" +
+            "filename src/A.cs\n" +
+            "\tfirst\n" +
+            $"{hash} 2 2\n" +
+            "\tsecond\n" +
+            $"{hash} 3 3\n" +
+            "\tthird\n";
+
+        IReadOnlyList<GitBlameLine> lines = GitOutputParser.ParseBlame(output);
+
+        Assert.Equal(3, lines.Count);
+        Assert.Equal([1, 2, 3], lines.Select(static line => line.LineNumber));
+        Assert.Equal([1, 2, 3], lines.Select(static line => line.OriginalLineNumber));
+        Assert.All(lines, line =>
+        {
+            Assert.Equal("Alice", line.Author);
+            Assert.Equal("feat: add panel", line.Summary);
+            Assert.Equal(TimeSpan.FromHours(1), line.AuthorDate.Offset);
+        });
+    }
+
+    [Fact]
     public void ParseBranches_marks_current_branch()
     {
         const string output =
