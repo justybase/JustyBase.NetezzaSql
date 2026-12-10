@@ -205,29 +205,29 @@ public class NzCompletionEngine
 
             case CompletionContext.AfterFrom:
             case CompletionContext.FromList:
-            {
-                if (TryAddQualifiedPathCompletions(suggestions, statementPrefix, partialWord))
-                    break;
-                var fromScope = TryGetFromClauseObjectScope(contextTokens);
-                AddTablesAndViews(suggestions, fromScope.Database ?? _activeDatabase, fromScope.Schema);
-                AddCtes(suggestions, fullTokens, astScope);
-                break;
-            }
-
-            case CompletionContext.FromClauseTail:
-            {
-                if (HasJoinKeyword(CurrentQueryTokens(contextTokens)))
                 {
-                    TryAddJoinPredicates(suggestions, contextTokens, "ON ");
+                    if (TryAddQualifiedPathCompletions(suggestions, statementPrefix, partialWord))
+                        break;
+                    var fromScope = TryGetFromClauseObjectScope(contextTokens);
+                    AddTablesAndViews(suggestions, fromScope.Database ?? _activeDatabase, fromScope.Schema);
+                    AddCtes(suggestions, fullTokens, astScope);
+                    break;
                 }
 
-                if (TriggerKind == CompletionTriggerKind.Automatic)
-                    break; // passive whitespace after a relation reference: no continuation keywords
-                AddKeywords(suggestions, _dialect == SqlDialect.Netezza
-                    ? SqlContext.FromContinuationKeywords.Where(keyword => keyword != "FETCH").Concat(new[] { "LEFT", "RIGHT", "FULL", "INNER", "GROUP", "ORDER" }).ToArray()
-                    : SqlContext.FromContinuationKeywords);
-                break;
-            }
+            case CompletionContext.FromClauseTail:
+                {
+                    if (HasJoinKeyword(CurrentQueryTokens(contextTokens)))
+                    {
+                        TryAddJoinPredicates(suggestions, contextTokens, "ON ");
+                    }
+
+                    if (TriggerKind == CompletionTriggerKind.Automatic)
+                        break; // passive whitespace after a relation reference: no continuation keywords
+                    AddKeywords(suggestions, _dialect == SqlDialect.Netezza
+                        ? SqlContext.FromContinuationKeywords.Where(keyword => keyword != "FETCH").Concat(new[] { "LEFT", "RIGHT", "FULL", "INNER", "GROUP", "ORDER" }).ToArray()
+                        : SqlContext.FromContinuationKeywords);
+                    break;
+                }
 
             case CompletionContext.AfterUpdate:
                 AddTables(suggestions);
@@ -269,44 +269,44 @@ public class NzCompletionEngine
                 break;
 
             case CompletionContext.AfterJoin:
-            {
-                // Live Netezza accepts JOIN ... USING (col); only columns
-                // present on both sides of the current join are valid there.
-                if (TryAddUsingCommonColumns(suggestions, fullTokens, astScope))
-                    break;
-                if (TryAddQualifiedPathCompletions(suggestions, statementPrefix, partialWord))
-                    break;
-
-                // After a completed target reference the only useful continuation is
-                // its ON predicate. Require trailing whitespace (or an explicit "O"/"ON"
-                // prefix) so accepting a snippet never replaces the target itself.
-                var predicateTokens = partialWord.Length > 0 && contextTokens.Length > 0
-                    ? contextTokens[..^1]
-                    : contextTokens;
-                bool joinsCompletedTarget =
-                    (IsTrailingWhitespace(sql, cursorPosition)
-                        || partialWord.StartsWith("O", StringComparison.OrdinalIgnoreCase))
-                    && GetJoinTableCandidates(predicateTokens).Count >= 2;
-                if (joinsCompletedTarget)
                 {
-                    TryAddJoinPredicates(suggestions, predicateTokens, "ON ");
-                    AddKeywords(suggestions, new[] { "ON" });
+                    // Live Netezza accepts JOIN ... USING (col); only columns
+                    // present on both sides of the current join are valid there.
+                    if (TryAddUsingCommonColumns(suggestions, fullTokens, astScope))
+                        break;
+                    if (TryAddQualifiedPathCompletions(suggestions, statementPrefix, partialWord))
+                        break;
+
+                    // After a completed target reference the only useful continuation is
+                    // its ON predicate. Require trailing whitespace (or an explicit "O"/"ON"
+                    // prefix) so accepting a snippet never replaces the target itself.
+                    var predicateTokens = partialWord.Length > 0 && contextTokens.Length > 0
+                        ? contextTokens[..^1]
+                        : contextTokens;
+                    bool joinsCompletedTarget =
+                        (IsTrailingWhitespace(sql, cursorPosition)
+                            || partialWord.StartsWith("O", StringComparison.OrdinalIgnoreCase))
+                        && GetJoinTableCandidates(predicateTokens).Count >= 2;
+                    if (joinsCompletedTarget)
+                    {
+                        TryAddJoinPredicates(suggestions, predicateTokens, "ON ");
+                        AddKeywords(suggestions, new[] { "ON" });
+                        break;
+                    }
+
+                    AddKeywords(suggestions, SqlContext.JoinKeywords);
+                    var joinScope = TryGetFromClauseObjectScope(contextTokens);
+                    var joinTargets = new List<CompletionItem>();
+                    if (joinScope.Schema is null && joinScope.Database is null && !partialWord.Contains('.'))
+                        AddJoinTargetCompletions(joinTargets, contextTokens, partialWord);
+                    suggestions.AddRange(joinTargets);
+                    var relations = new List<CompletionItem>();
+                    AddTablesAndViews(relations, joinScope.Database ?? _activeDatabase, joinScope.Schema);
+                    suggestions.AddRange(relations.Where(item =>
+                        joinTargets.All(target => !target.Label.Equals(item.Label, StringComparison.OrdinalIgnoreCase))));
+                    AddCtes(suggestions, fullTokens, astScope);
                     break;
                 }
-
-                AddKeywords(suggestions, SqlContext.JoinKeywords);
-                var joinScope = TryGetFromClauseObjectScope(contextTokens);
-                var joinTargets = new List<CompletionItem>();
-                if (joinScope.Schema is null && joinScope.Database is null && !partialWord.Contains('.'))
-                    AddJoinTargetCompletions(joinTargets, contextTokens, partialWord);
-                suggestions.AddRange(joinTargets);
-                var relations = new List<CompletionItem>();
-                AddTablesAndViews(relations, joinScope.Database ?? _activeDatabase, joinScope.Schema);
-                suggestions.AddRange(relations.Where(item =>
-                    joinTargets.All(target => !target.Label.Equals(item.Label, StringComparison.OrdinalIgnoreCase))));
-                AddCtes(suggestions, fullTokens, astScope);
-                break;
-            }
 
             case CompletionContext.AfterGroupBy:
             case CompletionContext.GroupByList:
@@ -352,36 +352,36 @@ public class NzCompletionEngine
                 break;
 
             case CompletionContext.InsertColumns:
-            {
-                var insideColumnList = AddInsertColumnCompletions(
-                    suggestions,
-                    contextTokens,
-                    cursorPosition - partialWord.Length);
-                if (!insideColumnList)
                 {
-                    AddKeywords(suggestions, new[] { "VALUES", "SELECT", "WITH" });
-                }
+                    var insideColumnList = AddInsertColumnCompletions(
+                        suggestions,
+                        contextTokens,
+                        cursorPosition - partialWord.Length);
+                    if (!insideColumnList)
+                    {
+                        AddKeywords(suggestions, new[] { "VALUES", "SELECT", "WITH" });
+                    }
 
-                break;
-            }
+                    break;
+                }
 
             case CompletionContext.AfterValues:
-            {
-                if (partialWord.Length == 0)
                 {
-                    var valuesItem = CompletionInsertTemplates.BuildInsertValuesPlaceholderItem(
-                        CompletionInsertTemplates.GetInsertValueColumns(
-                            TokensBeforeTyped(contextTokens, cursorPosition)));
-                    if (valuesItem is not null)
+                    if (partialWord.Length == 0)
                     {
-                        suggestions.Add(valuesItem);
+                        var valuesItem = CompletionInsertTemplates.BuildInsertValuesPlaceholderItem(
+                            CompletionInsertTemplates.GetInsertValueColumns(
+                                TokensBeforeTyped(contextTokens, cursorPosition)));
+                        if (valuesItem is not null)
+                        {
+                            suggestions.Add(valuesItem);
+                        }
                     }
-                }
 
-                AddKeywords(suggestions, new[] { "NULL", "DEFAULT" });
-                AddFunctions(suggestions);
-                break;
-            }
+                    AddKeywords(suggestions, new[] { "NULL", "DEFAULT" });
+                    AddFunctions(suggestions);
+                    break;
+                }
 
             case CompletionContext.AfterMerge:
                 AddKeywords(suggestions, new[] { "INTO" });
