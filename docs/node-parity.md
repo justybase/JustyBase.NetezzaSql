@@ -54,7 +54,7 @@ focused .NET tests.
 | Inlay hints | `src/server/inlayHintEngine.ts` | `NzInlayHintService` (qualified column types; Avalonia renderer) | supported |
 | Document formatting | `providers/sqlFormattingProvider.ts`, `formatSql` | `NzSqlFormatter` | supported (whole document) |
 | Completion ranking and fuzzy matching | `completionRanker.ts`, `EDITOR_CAPABILITY_MATRIX.md` (name matching) | `NzCompletionEngine` `Priority`/`SortText` + word-start scoring; optional host usage signal (`ICompletionUsageProvider`) breaks intra-tier ties without lifting items across semantic kinds | supported |
-| JOIN relation completion | `completionJoinConditions.ts`, `completionMetadataResolver.ts` | `IForeignKeyProvider` + `AfterOn` predicate suggestions | supported (explicit FK port) |
+| JOIN relation completion | `completionJoinConditions.ts`, `completionMetadataResolver.ts` | `IForeignKeyProvider` + `AfterOn` predicate suggestions; completed JOIN targets offer `ON <predicate>` continuations (either FK direction, key-name fallback, no comma-join noise) | supported (explicit FK port) |
 | Procedure/script variable completion | `completionMacroVariableResolver.ts` | `NzCompletionEngine.TryGetVariableCompletions` (`&`, `${}`, `{}`, `$`) | supported |
 | NZPLSQL procedural completion | `src/server/completionProcedureResolver.ts` | `NzProcedureCompletionCatalog` + `NzProcedureCompletionResolver` (header, DECLARE, control blocks, RAISE, handlers, EXIT labels, record fields; `ProvenBy` provenance) | supported |
 | INSERT phrase templates | `src/server/completionInsertTemplates.ts` | `CompletionInsertTemplates` (column list, VALUES skeleton, per-column value placeholders) | supported |

@@ -148,6 +148,71 @@ public sealed class JoinRelationCompletionTests
     }
 
     [Fact]
+    public void Engine_CompletedJoinTarget_SuggestsOnPredicateContinuation()
+    {
+        var schema = CreateSchema();
+        schema.AddForeignKey("TESTDB", "PUBLIC", "ORDERS",
+            new ForeignKeyRelation(["CUSTOMER_ID"], "CUSTOMERS", ["ID"], ReferencedSchema: "PUBLIC"));
+
+        const string sql = "SELECT * FROM ORDERS O JOIN CUSTOMERS C ";
+        var engine = new NzCompletionEngine(schema, dialect: SqlDialect.Netezza);
+
+        var items = engine.GetCompletions(sql, sql.Length);
+
+        Assert.Contains(items, item =>
+            item.Label == "ON O.CUSTOMER_ID = C.ID" && item.Detail == "foreign key");
+    }
+
+    [Fact]
+    public void Engine_TypedOAfterJoinTarget_SuggestsOnPredicate()
+    {
+        var schema = CreateSchema();
+        schema.AddForeignKey("TESTDB", "PUBLIC", "ORDERS",
+            new ForeignKeyRelation(["CUSTOMER_ID"], "CUSTOMERS", ["ID"], ReferencedSchema: "PUBLIC"));
+
+        const string sql = "SELECT * FROM ORDERS O JOIN CUSTOMERS C O";
+        var engine = new NzCompletionEngine(schema, dialect: SqlDialect.Netezza)
+        {
+            TriggerKind = CompletionTriggerKind.Automatic,
+        };
+
+        var items = engine.GetCompletions(sql, sql.Length);
+
+        Assert.Contains(items, item => item.Label == "ON O.CUSTOMER_ID = C.ID");
+        Assert.DoesNotContain(items, item => item.Label == "CUSTOMERS");
+    }
+
+    [Fact]
+    public void Engine_RightAfterJoinKeyword_DoesNotSuggestOnPredicate()
+    {
+        var schema = CreateSchema();
+        schema.AddForeignKey("TESTDB", "PUBLIC", "ORDERS",
+            new ForeignKeyRelation(["CUSTOMER_ID"], "CUSTOMERS", ["ID"], ReferencedSchema: "PUBLIC"));
+
+        const string sql = "SELECT * FROM ORDERS O JOIN ";
+        var engine = new NzCompletionEngine(schema, dialect: SqlDialect.Netezza);
+
+        var items = engine.GetCompletions(sql, sql.Length);
+
+        Assert.DoesNotContain(items, item => item.Label.StartsWith("ON ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Engine_CommaFromTail_DoesNotSuggestOnPredicate()
+    {
+        var schema = CreateSchema();
+        schema.AddForeignKey("TESTDB", "PUBLIC", "ORDERS",
+            new ForeignKeyRelation(["CUSTOMER_ID"], "CUSTOMERS", ["ID"], ReferencedSchema: "PUBLIC"));
+
+        const string sql = "SELECT * FROM ORDERS O, CUSTOMERS C ";
+        var engine = new NzCompletionEngine(schema, dialect: SqlDialect.Netezza);
+
+        var items = engine.GetCompletions(sql, sql.Length);
+
+        Assert.DoesNotContain(items, item => item.Label.StartsWith("ON ", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Engine_NoForeignKeyProvider_SuggestsNoPredicates()
     {
         var schema = new InMemorySchemaProvider();

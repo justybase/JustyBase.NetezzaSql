@@ -215,12 +215,19 @@ public class NzCompletionEngine
             }
 
             case CompletionContext.FromClauseTail:
+            {
+                if (HasJoinKeyword(CurrentQueryTokens(contextTokens)))
+                {
+                    TryAddJoinPredicates(suggestions, contextTokens, "ON ");
+                }
+
                 if (TriggerKind == CompletionTriggerKind.Automatic)
                     break; // passive whitespace after a relation reference: no continuation keywords
                 AddKeywords(suggestions, _dialect == SqlDialect.Netezza
                     ? SqlContext.FromContinuationKeywords.Where(keyword => keyword != "FETCH").Concat(new[] { "LEFT", "RIGHT", "FULL", "INNER", "GROUP", "ORDER" }).ToArray()
                     : SqlContext.FromContinuationKeywords);
                 break;
+            }
 
             case CompletionContext.AfterUpdate:
                 AddTables(suggestions);
@@ -269,6 +276,24 @@ public class NzCompletionEngine
                     break;
                 if (TryAddQualifiedPathCompletions(suggestions, statementPrefix, partialWord))
                     break;
+
+                // After a completed target reference the only useful continuation is
+                // its ON predicate. Require trailing whitespace (or an explicit "O"/"ON"
+                // prefix) so accepting a snippet never replaces the target itself.
+                var predicateTokens = partialWord.Length > 0 && contextTokens.Length > 0
+                    ? contextTokens[..^1]
+                    : contextTokens;
+                bool joinsCompletedTarget =
+                    (IsTrailingWhitespace(sql, cursorPosition)
+                        || partialWord.StartsWith("O", StringComparison.OrdinalIgnoreCase))
+                    && GetJoinTableCandidates(predicateTokens).Count >= 2;
+                if (joinsCompletedTarget)
+                {
+                    TryAddJoinPredicates(suggestions, predicateTokens, "ON ");
+                    AddKeywords(suggestions, new[] { "ON" });
+                    break;
+                }
+
                 AddKeywords(suggestions, SqlContext.JoinKeywords);
                 var joinScope = TryGetFromClauseObjectScope(contextTokens);
                 var joinTargets = new List<CompletionItem>();
@@ -1187,7 +1212,7 @@ public class NzCompletionEngine
     /// Suggests ON predicates from declared foreign keys between the last two
     /// table sources in scope. Requires an <see cref="IForeignKeyProvider"/> schema.
     /// </summary>
-    private void TryAddJoinPredicates(List<CompletionItem> list, Token<NzToken>[] tokens)
+    private void TryAddJoinPredicates(List<CompletionItem> list, Token<NzToken>[] tokens, string prefix = "")
     {
         if (_schema is not IForeignKeyProvider provider)
             return;
@@ -1204,8 +1229,8 @@ public class NzCompletionEngine
             return;
         }
 
-        AddForeignKeyPredicates(list, provider, left, right, fromIsLeft: true);
-        AddForeignKeyPredicates(list, provider, right, left, fromIsLeft: false);
+        AddForeignKeyPredicates(list, provider, left, right, fromIsLeft: true, prefix);
+        AddForeignKeyPredicates(list, provider, right, left, fromIsLeft: false, prefix);
         if (list.Any(item => item.Kind == CompletionKind.Reference)) return;
         var leftColumns = LookupTable(left.Database, left.Schema, left.TableName)?.Columns;
         var rightColumns = LookupTable(right.Database, right.Schema, right.TableName)?.Columns;
@@ -1214,11 +1239,14 @@ public class NzCompletionEngine
         {
             if (!rightColumns.Any(other => other.Name.Equals(column.Name, StringComparison.OrdinalIgnoreCase)))
                 continue;
-            var label = $"{left.Qualifier}.{column.Name} = {right.Qualifier}.{column.Name}";
+            var label = prefix + $"{left.Qualifier}.{column.Name} = {right.Qualifier}.{column.Name}";
             list.Add(new CompletionItem(label, CompletionKind.Reference,
                 "Suggested join using matching column names", Priority: -10, InsertText: label));
         }
     }
+
+    private static bool HasJoinKeyword(IEnumerable<Token<NzToken>> tokens)
+        => tokens.Any(static token => token.Kind == NzToken.Join);
 
     private List<(string TableName, string? Schema, string? Database, string Qualifier)> GetJoinTableCandidates(
         Token<NzToken>[] tokens)
@@ -1281,7 +1309,8 @@ public class NzCompletionEngine
         IForeignKeyProvider provider,
         (string TableName, string? Schema, string? Database, string Qualifier) from,
         (string TableName, string? Schema, string? Database, string Qualifier) to,
-        bool fromIsLeft)
+        bool fromIsLeft,
+        string prefix = "")
     {
         var fromInfo = _schema?.GetTable(from.Database, from.Schema, from.TableName);
         var toInfo = _schema?.GetTable(to.Database, to.Schema, to.TableName);
@@ -1318,7 +1347,7 @@ public class NzCompletionEngine
                 .Zip(relation.ReferencedColumns, (local, referenced) => fromIsLeft
                     ? $"{from.Qualifier}.{local} = {to.Qualifier}.{referenced}"
                     : $"{to.Qualifier}.{referenced} = {from.Qualifier}.{local}");
-            var label = string.Join(" AND ", predicates);
+            var label = prefix + string.Join(" AND ", predicates);
 
             if (list.All(item => !item.Label.Equals(label, StringComparison.OrdinalIgnoreCase)))
                 list.Add(new CompletionItem(label, CompletionKind.Reference, Detail: "foreign key", Priority: -30, InsertText: label));
