@@ -150,4 +150,60 @@ public sealed class CompletionRankingTests
 
         Assert.DoesNotContain(items, item => item.Label == "&ROWCOUNT");
     }
+
+    private sealed class FakeUsageProvider : ICompletionUsageProvider
+    {
+        private readonly Dictionary<(CompletionKind Kind, string Label), int> _ranks = new();
+
+        public FakeUsageProvider Add(CompletionKind kind, string label, int rank)
+        {
+            _ranks[(kind, label)] = rank;
+            return this;
+        }
+
+        public int GetUsageRank(CompletionKind kind, string label) =>
+            _ranks.TryGetValue((kind, label), out var rank) ? rank : 0;
+    }
+
+    [Fact]
+    public void Engine_Usage_BreaksTiesBetweenTables()
+    {
+        var schema = new InMemorySchemaProvider();
+        schema.AddTable(new TableInfo("DIMACCOUNT", "PUBLIC", "TESTDB"));
+        schema.AddTable(new TableInfo("DIMDATE", "PUBLIC", "TESTDB"));
+        var usage = new FakeUsageProvider().Add(CompletionKind.Table, "DIMDATE", 10);
+        var engine = new NzCompletionEngine(schema, usageProvider: usage);
+
+        var items = engine.GetCompletions("SELECT * FROM DIM", 18)
+            .Where(item => item.Kind == CompletionKind.Table)
+            .ToList();
+
+        Assert.Equal("DIMDATE", items[0].Label);
+        Assert.Equal(10, items[0].UsageRank);
+    }
+
+    [Fact]
+    public void Engine_Usage_BreaksTiesBetweenColumns()
+    {
+        var usage = new FakeUsageProvider().Add(CompletionKind.Column, "EMPLOYEE_ID", 7);
+        var engine = new NzCompletionEngine(CreateSchema(), usageProvider: usage);
+
+        var items = engine.GetCompletions("SELECT e. FROM EMPLOYEES e", 9)
+            .Where(item => item.Kind == CompletionKind.Column)
+            .ToList();
+
+        Assert.Equal("EMPLOYEE_ID", items[0].Label);
+    }
+
+    [Fact]
+    public void Engine_Usage_NeverLiftsAFunctionAboveAPriorityColumn()
+    {
+        var usage = new FakeUsageProvider().Add(CompletionKind.Function, "COUNT", 1000);
+        var engine = new NzCompletionEngine(CreateSchema(), usageProvider: usage);
+        const string sql = "SELECT * FROM EMPLOYEES WHERE ";
+
+        var items = engine.GetCompletions(sql, sql.Length);
+
+        Assert.Equal(CompletionKind.Column, items[0].Kind);
+    }
 }

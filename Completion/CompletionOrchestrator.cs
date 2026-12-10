@@ -22,6 +22,13 @@ public sealed record CompletionOrchestrationOptions
     public Func<string, int, IReadOnlyList<CompletionItem>, bool>? HydrateColumns { get; init; }
 
     /// <summary>
+    /// Optional host-supplied usage signal. It breaks ties inside the same
+    /// semantic priority and match tier; it never lifts an item above a
+    /// higher-priority kind.
+    /// </summary>
+    public ICompletionUsageProvider? UsageProvider { get; init; }
+
+    /// <summary>
     /// Neutral trigger kind. Automatic requests must not offer query-continuation
     /// keywords after a completed relation reference; explicit requests may.
     /// Defaults to <see cref="CompletionTriggerKind.Explicit"/> so existing callers
@@ -94,7 +101,8 @@ public static class CompletionOrchestrator
                 coordinator,
                 catalog: DialectRuntime.AuthoringCatalogOrNull(dialect),
                 dialect: dialect,
-                activeDatabase: databaseName);
+                activeDatabase: databaseName,
+                usageProvider: options.UsageProvider);
             engine.SetDocumentUri(documentUri);
             engine.TriggerKind = options.TriggerKind;
             engineItems = engine.GetCompletions(engineSql, engineCursor);

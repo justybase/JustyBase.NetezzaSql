@@ -15,7 +15,8 @@ public record CompletionItem(
     int Priority = 0,
     string? InsertText = null,
     string? Documentation = null,
-    string? ProvenBy = null
+    string? ProvenBy = null,
+    int UsageRank = 0
 );
 
 public enum CompletionKind
@@ -45,6 +46,7 @@ public class NzCompletionEngine
     private readonly DocumentParsingCoordinator? _parsingCoordinator;
     private readonly CompletionWildcardResolver _wildcardResolver;
     private readonly ISqlAuthoringCatalog _catalog;
+    private readonly ICompletionUsageProvider? _usageProvider;
     private readonly HashSet<string> _deniedKeywords;
     private readonly HashSet<string> _deniedFunctions;
     private readonly SqlDialect _dialect;
@@ -72,11 +74,13 @@ public class NzCompletionEngine
         DocumentParsingCoordinator? parsingCoordinator = null,
         ISqlAuthoringCatalog? catalog = null,
         SqlDialect dialect = SqlDialect.Netezza,
-        string? activeDatabase = null)
+        string? activeDatabase = null,
+        ICompletionUsageProvider? usageProvider = null)
     {
         _schema = schema;
         _parsingCoordinator = parsingCoordinator;
         _catalog = catalog ?? NetezzaSqlAuthoringCatalog.Instance;
+        _usageProvider = usageProvider;
         _deniedKeywords = new HashSet<string>(
             _catalog.DeniedCompletionKeywords ?? Array.Empty<string>(),
             StringComparer.OrdinalIgnoreCase);
@@ -477,13 +481,36 @@ public class NzCompletionEngine
         if (partialWord.Equals("FRO", StringComparison.OrdinalIgnoreCase))
             AddKeywords(suggestions, new[] { "FROM" });
 
+        suggestions = ApplyUsageRank(suggestions);
+
         if (!string.IsNullOrEmpty(filterPartial))
         {
             suggestions = FilterAndRank(suggestions, filterPartial);
             return suggestions;
         }
 
-        return suggestions.OrderBy(s => s.Priority).ThenBy(s => s.Label).ToList();
+        return suggestions
+            .OrderBy(s => s.Priority)
+            .ThenByDescending(s => s.UsageRank)
+            .ThenBy(s => s.Label)
+            .ToList();
+    }
+
+    private List<CompletionItem> ApplyUsageRank(List<CompletionItem> items)
+    {
+        if (_usageProvider is null || items.Count == 0)
+        {
+            return items;
+        }
+
+        var ranked = new List<CompletionItem>(items.Count);
+        foreach (var item in items)
+        {
+            var rank = _usageProvider.GetUsageRank(item.Kind, item.Label);
+            ranked.Add(rank == 0 ? item : item with { UsageRank = rank });
+        }
+
+        return ranked;
     }
 
     /// <summary>
@@ -513,6 +540,7 @@ public class NzCompletionEngine
         return scored
             .OrderBy(entry => entry.Item.Priority)
             .ThenByDescending(entry => entry.Score)
+            .ThenByDescending(entry => entry.Item.UsageRank)
             .ThenBy(entry => entry.Item.Label, StringComparer.OrdinalIgnoreCase)
             .Select(entry => entry.Item)
             .ToList();
