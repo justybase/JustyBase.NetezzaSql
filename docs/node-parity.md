@@ -51,7 +51,7 @@ focused .NET tests.
 | Dialect dispatch | — | `DialectRuntime` (`Tokenize`/`CreateParser`/`QualityRules`/`AuthoringCatalog`) | supported |
 | Incremental parse/validation sessions | `documentParseSession.ts`, `documentValidationSession.ts`, `statementIndex.ts` | `Caching/DocumentParseSession`, `DocumentValidationSession`, `StatementIndex` | supported |
 | Lint code actions | `linterCodeActions.ts`, `handlers/signatureAndCodeActionHandlers.ts` | `NzLintCodeActions` | supported |
-| Inlay hints | `src/server/inlayHintEngine.ts` | no public C# API (editor-specific) | deferred |
+| Inlay hints | `src/server/inlayHintEngine.ts` | `NzInlayHintService` (qualified column types; Avalonia renderer) | supported |
 | Document formatting | `providers/sqlFormattingProvider.ts`, `formatSql` | `NzSqlFormatter` | supported (whole document) |
 | Completion ranking and fuzzy matching | `completionRanker.ts`, `EDITOR_CAPABILITY_MATRIX.md` (name matching) | `NzCompletionEngine` `Priority`/`SortText` + word-start scoring | supported |
 | JOIN relation completion | `completionJoinConditions.ts`, `completionMetadataResolver.ts` | `IForeignKeyProvider` + `AfterOn` predicate suggestions | supported (explicit FK port) |
