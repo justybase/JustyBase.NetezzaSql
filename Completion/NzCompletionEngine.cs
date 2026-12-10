@@ -14,7 +14,8 @@ public record CompletionItem(
     string? Detail = null,
     int Priority = 0,
     string? InsertText = null,
-    string? Documentation = null
+    string? Documentation = null,
+    string? ProvenBy = null
 );
 
 public enum CompletionKind
@@ -136,6 +137,45 @@ public class NzCompletionEngine
             !contextTokens[^1].Kind.IsIdentifierLike())
         {
             filterPartial = string.Empty;
+        }
+
+        if (_dialect == SqlDialect.Netezza)
+        {
+            var procedureContext = NzProcedureCompletionResolver.Resolve(
+                contextTokens,
+                Math.Max(0, cursorPosition - partialWord.Length),
+                NzProcedureCompletionResolver.CollectLabels(sql[..cursorPosition]));
+            if (procedureContext is not null)
+            {
+                var procedureItems = NzProcedureCompletionResolver.BuildItems(procedureContext, partialWord);
+                if (procedureContext.Functions)
+                {
+                    AddFunctions(procedureItems);
+                }
+                else if (procedureContext.Variables)
+                {
+                    foreach (var variable in GetDeclaredVariables(sql, cursorPosition))
+                    {
+                        if (partialWord.Length > 0
+                            && !variable.Label.StartsWith(partialWord, StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+
+                        if (procedureItems.All(item =>
+                                !item.Label.Equals(variable.Label, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            procedureItems.Add(variable with
+                            {
+                                Priority = 100,
+                                Kind = CompletionKind.Variable
+                            });
+                        }
+                    }
+                }
+
+                return procedureItems;
+            }
         }
 
         _parsingCoordinator?.GetOrCreate(_documentUri ?? "default", _dialect).Parse(sql);
@@ -283,14 +323,36 @@ public class NzCompletionEngine
                 break;
 
             case CompletionContext.InsertColumns:
-                AddColumnsForInsertTarget(suggestions, contextTokens);
-                AddKeywords(suggestions, new[] { "VALUES" });
+            {
+                var insideColumnList = AddInsertColumnCompletions(
+                    suggestions,
+                    contextTokens,
+                    cursorPosition - partialWord.Length);
+                if (!insideColumnList)
+                {
+                    AddKeywords(suggestions, new[] { "VALUES", "SELECT", "WITH" });
+                }
+
                 break;
+            }
 
             case CompletionContext.AfterValues:
+            {
+                if (partialWord.Length == 0)
+                {
+                    var valuesItem = CompletionInsertTemplates.BuildInsertValuesPlaceholderItem(
+                        CompletionInsertTemplates.GetInsertValueColumns(
+                            TokensBeforeTyped(contextTokens, cursorPosition)));
+                    if (valuesItem is not null)
+                    {
+                        suggestions.Add(valuesItem);
+                    }
+                }
+
                 AddKeywords(suggestions, new[] { "NULL", "DEFAULT" });
                 AddFunctions(suggestions);
                 break;
+            }
 
             case CompletionContext.AfterMerge:
                 AddKeywords(suggestions, new[] { "INTO" });
@@ -2014,26 +2076,94 @@ public class NzCompletionEngine
         return null;
     }
 
-    private void AddColumnsForInsertTarget(List<CompletionItem> list, Token<NzToken>[] tokens)
+    /// <summary>
+    /// Adds INSERT column completions. Returns true when the cursor is inside
+    /// the column-list parentheses, where clause keywords must not be offered.
+    /// </summary>
+    private bool AddInsertColumnCompletions(
+        List<CompletionItem> list,
+        Token<NzToken>[] tokens,
+        int typedPrefixStart)
     {
-        if (_schema is null) return;
+        var table = FindInsertTargetTable(tokens);
+        if (table?.Columns is not { Count: > 0 } columns)
+        {
+            return false;
+        }
+
+        var beforeTyped = TokensBeforeTyped(tokens, typedPrefixStart);
+        var insideColumnList = CompletionInsertTemplates.IsInsideInsertColumnList(beforeTyped);
+        if (!insideColumnList)
+        {
+            var template = CompletionInsertTemplates.BuildInsertColumnsAndValuesItem(
+                columns.Select(column => column.Name).ToList());
+            if (template is not null)
+            {
+                list.Add(template);
+            }
+
+            return false;
+        }
+
+        var listed = CompletionInsertTemplates.GetListedInsertColumns(beforeTyped);
+        var remaining = columns
+            .Where(column => !listed.Contains(column.Name))
+            .ToList();
+
+        if (listed.Count == 0)
+        {
+            var allColumns = CompletionInsertTemplates.BuildInsertAllColumnsItem(
+                remaining.Select(column => column.Name).ToList());
+            if (allColumns is not null)
+            {
+                list.Add(allColumns);
+            }
+        }
+
+        foreach (var column in remaining)
+        {
+            list.Add(CreateColumnItem(column, table.Name, priority: 5));
+        }
+
+        return true;
+    }
+
+    private TableInfo? FindInsertTargetTable(Token<NzToken>[] tokens)
+    {
+        if (_schema is null)
+        {
+            return null;
+        }
+
         CompletionAliasResolver.TablePath? path = null;
-        for (int i = 0; i < tokens.Length - 1; i++)
+        for (var i = 0; i < tokens.Length - 1; i++)
         {
             if (tokens[i].Kind == NzToken.Into)
             {
                 var parsed = CompletionAliasResolver.ParseTablePathAt(tokens, i + 1);
-                if (parsed.Consumed > 0) path = parsed.Path;
+                if (parsed.Consumed > 0)
+                {
+                    path = parsed.Path;
+                }
+
                 break;
             }
         }
-        if (path is null) return;
-        var tableName = path.Value.Name;
-        var table = LookupTable(path.Value.Database, path.Value.Schema, tableName);
-        if (table?.Columns is null) return;
 
-        foreach (var col in table.Columns)
-            list.Add(CreateColumnItem(col, tableName, priority: 5));
+        return path is null
+            ? null
+            : LookupTable(path.Value.Database, path.Value.Schema, path.Value.Name);
+    }
+
+    private static Token<NzToken>[] TokensBeforeTyped(Token<NzToken>[] tokens, int cutoff)
+    {
+        var count = 0;
+        while (count < tokens.Length && tokens[count].Span.Position.Absolute < cutoff)
+        {
+            count++;
+        }
+
+        return count == tokens.Length ? tokens : tokens[..count];
     }
 
     private void AddAlterTablePhaseCompletions(List<CompletionItem> list, Token<NzToken>[] tokens)

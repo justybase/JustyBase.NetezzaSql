@@ -56,6 +56,8 @@ focused .NET tests.
 | Completion ranking and fuzzy matching | `completionRanker.ts`, `EDITOR_CAPABILITY_MATRIX.md` (name matching) | `NzCompletionEngine` `Priority`/`SortText` + word-start scoring | supported |
 | JOIN relation completion | `completionJoinConditions.ts`, `completionMetadataResolver.ts` | `IForeignKeyProvider` + `AfterOn` predicate suggestions | supported (explicit FK port) |
 | Procedure/script variable completion | `completionMacroVariableResolver.ts` | `NzCompletionEngine.TryGetVariableCompletions` (`&`, `${}`, `{}`, `$`) | supported |
+| NZPLSQL procedural completion | `src/server/completionProcedureResolver.ts` | `NzProcedureCompletionCatalog` + `NzProcedureCompletionResolver` (header, DECLARE, control blocks, RAISE, handlers, EXIT labels, record fields; `ProvenBy` provenance) | supported |
+| INSERT phrase templates | `src/server/completionInsertTemplates.ts` | `CompletionInsertTemplates` (column list, VALUES skeleton, per-column value placeholders) | supported |
 | NZPLSQL procedure matrix | extracted VS Code and .NET cases | `JustyBase.SqlConformance/dialects/netezza/nzplsql/` + live probes | shared contract; live outcomes recorded |
 | Dialect parser corpus | extracted VS Code and .NET cases | `JustyBase.SqlConformance/dialects/{common,netezza,db2,mssql,oracle,postgresql,sqlite}/` + shared adapter | shared contracts; unresolved cases stay `needsVerification` |
 | Parser performance budgets | `parserPerformance.test.ts` + 3×~1 MB fixtures, thresholds tokenize<500 ms / parse<2000 ms | generated 1 MB fixtures + `ParserPerfBudgetTests` (`Category=Performance`, CI gate) + BenchmarkDotNet script | supported |
