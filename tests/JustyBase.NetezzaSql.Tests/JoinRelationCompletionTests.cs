@@ -198,6 +198,25 @@ public sealed class JoinRelationCompletionTests
     }
 
     [Fact]
+    public void Engine_RightAfterJoinKeyword_WithPriorSources_StillOffersTargets()
+    {
+        var schema = CreateSchema();
+        schema.AddForeignKey("TESTDB", "PUBLIC", "ORDERS",
+            new ForeignKeyRelation(["CUSTOMER_ID"], "CUSTOMERS", ["ID"], ReferencedSchema: "PUBLIC"));
+
+        const string sql = "SELECT * FROM ORDERS O JOIN CUSTOMERS C ON O.CUSTOMER_ID = C.ID JOIN ";
+        var engine = new NzCompletionEngine(schema, dialect: SqlDialect.Netezza)
+        {
+            TriggerKind = CompletionTriggerKind.Automatic,
+        };
+
+        var items = engine.GetCompletions(sql, sql.Length);
+
+        Assert.DoesNotContain(items, item => item.Label.StartsWith("ON ", StringComparison.Ordinal));
+        Assert.Contains(items, item => item.Kind == CompletionKind.Table);
+    }
+
+    [Fact]
     public void Engine_CommaFromTail_DoesNotSuggestOnPredicate()
     {
         var schema = CreateSchema();

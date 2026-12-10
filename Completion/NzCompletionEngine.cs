@@ -284,9 +284,9 @@ public class NzCompletionEngine
                         ? contextTokens[..^1]
                         : contextTokens;
                     bool joinsCompletedTarget =
-                        (IsTrailingWhitespace(sql, cursorPosition)
-                            || partialWord.StartsWith("O", StringComparison.OrdinalIgnoreCase))
-                        && GetJoinTableCandidates(predicateTokens).Count >= 2;
+                        HasIdentifierAfterLastJoin(CurrentQueryTokens(predicateTokens))
+                        && (IsTrailingWhitespace(sql, cursorPosition)
+                            || partialWord.StartsWith("O", StringComparison.OrdinalIgnoreCase));
                     if (joinsCompletedTarget)
                     {
                         TryAddJoinPredicates(suggestions, predicateTokens, "ON ");
@@ -1247,6 +1247,38 @@ public class NzCompletionEngine
 
     private static bool HasJoinKeyword(IEnumerable<Token<NzToken>> tokens)
         => tokens.Any(static token => token.Kind == NzToken.Join);
+
+    /// <summary>
+    /// True when the current query already has a relation identifier after its
+    /// last JOIN keyword. Distinguishes "JOIN |" (still choosing a target) from
+    /// "JOIN table alias |" (target complete, ON predicate expected).
+    /// </summary>
+    private static bool HasIdentifierAfterLastJoin(IReadOnlyList<Token<NzToken>> tokens)
+    {
+        int lastJoin = -1;
+        for (int i = 0; i < tokens.Count; i++)
+        {
+            if (tokens[i].Kind == NzToken.Join)
+            {
+                lastJoin = i;
+            }
+        }
+
+        if (lastJoin < 0)
+        {
+            return false;
+        }
+
+        for (int i = lastJoin + 1; i < tokens.Count; i++)
+        {
+            if (tokens[i].Kind.IsIdentifierLike())
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private List<(string TableName, string? Schema, string? Database, string Qualifier)> GetJoinTableCandidates(
         Token<NzToken>[] tokens)
