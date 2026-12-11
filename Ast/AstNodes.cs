@@ -1,5 +1,5 @@
-using Superpower.Model;
 using JustyBase.NetezzaSqlParser.Lexer;
+using Superpower.Model;
 
 namespace JustyBase.NetezzaSqlParser.Ast;
 
@@ -899,14 +899,79 @@ public enum OracleProgramUnitKind { Function, Procedure, Package, PackageBody, T
 public record OracleAnonymousBlockStatement(
     SourcePosition Position,
     IReadOnlyList<Token<NzToken>> Tokens
-) : Statement(Position);
+) : Statement(Position)
+{
+    /// <summary>Structured PL/SQL analysis (declarations, scopes, embedded SQL); null when not analyzed.</summary>
+    public OraclePlSqlAnalysis? Analysis { get; init; }
+}
 
 public record OracleProgramUnitStatement(
     SourcePosition Position,
     OracleProgramUnitKind Kind,
     TableName Name,
     IReadOnlyList<Token<NzToken>> Tokens
-) : Statement(Position);
+) : Statement(Position)
+{
+    /// <summary>Structured PL/SQL analysis (declarations, scopes, embedded SQL); null when not analyzed.</summary>
+    public OraclePlSqlAnalysis? Analysis { get; init; }
+}
+
+/// <summary>Resolved shape of a declared PL/SQL type name.</summary>
+public enum OracleTypeKind { Scalar, Record, Collection, CursorRecord, Unknown }
+
+/// <summary>One field of a locally declared RECORD/OBJECT type.</summary>
+public sealed record OracleFieldInfo(string Name, string TypeName);
+
+/// <summary>One formal parameter parsed from a routine header.</summary>
+public sealed record OracleParameterInfo(
+    string Name,
+    ProcedureParameterMode Mode,
+    string TypeName,
+    SourcePosition Position);
+
+/// <summary>One declared variable (or FOR-loop variable) with its resolved type shape.</summary>
+public sealed record OracleVariableInfo(
+    string Name,
+    string TypeName,
+    OracleTypeKind TypeKind,
+    SourcePosition Position,
+    IReadOnlyList<OracleFieldInfo> RecordFields);
+
+/// <summary>One explicitly declared cursor.</summary>
+public sealed record OracleCursorInfo(string Name, SourcePosition Position);
+
+/// <summary>One locally declared TYPE (RECORD/collection/scalar).</summary>
+public sealed record OracleTypeDefinition(
+    string Name,
+    OracleTypeKind Kind,
+    IReadOnlyList<OracleFieldInfo> Fields);
+
+/// <summary>One SUBTYPE alias and the type name it derives from.</summary>
+public sealed record OracleSubtypeDefinition(string Name, string BaseType);
+
+/// <summary>An embedded DML/SELECT statement slice inside a PL/SQL body.</summary>
+public sealed record OracleEmbeddedSql(
+    IReadOnlyList<Token<NzToken>> Tokens,
+    SourcePosition Position,
+    bool IsStandaloneSelect);
+
+/// <summary>Symbols and embedded SQL collected for one PL/SQL routine/block scope.</summary>
+public sealed record OraclePlSqlScope(
+    IReadOnlyList<OracleParameterInfo> Parameters,
+    IReadOnlyList<OracleVariableInfo> Variables,
+    IReadOnlyList<OracleCursorInfo> Cursors,
+    IReadOnlyList<string> Exceptions,
+    IReadOnlyList<OracleEmbeddedSql> EmbeddedSql,
+    IReadOnlyList<Token<NzToken>> BodyTokens,
+    bool IsFunction,
+    bool HasReturnStatement,
+    SourcePosition Position);
+
+/// <summary>Structured analysis attached to Oracle block/unit statements.</summary>
+public sealed record OraclePlSqlAnalysis(
+    IReadOnlyList<OraclePlSqlScope> Scopes,
+    IReadOnlyList<OracleTypeDefinition> TypeDefinitions,
+    IReadOnlyList<OracleSubtypeDefinition> Subtypes);
 
 public record ReturningItem(
     SourcePosition Position,

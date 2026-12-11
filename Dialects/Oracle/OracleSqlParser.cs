@@ -1,6 +1,6 @@
-using Superpower.Model;
-using JustyBase.NetezzaSqlParser.Lexer;
 using JustyBase.NetezzaSqlParser.Ast;
+using JustyBase.NetezzaSqlParser.Lexer;
+using Superpower.Model;
 
 namespace JustyBase.NetezzaSqlParser.Parser;
 
@@ -33,7 +33,9 @@ public partial class OracleSqlParser : NzSqlParser
         var k = Peek().Kind;
 
         Statement? result;
-        if (k is NzToken.Declare or NzToken.Begin)
+        if (k is NzToken.Declare or NzToken.Begin
+            || (Peek().ToStringValue() == "<" && Peek(1).ToStringValue() == "<")
+            || Peek().ToStringValue() == "<<")
             result = ParseOracleAnonymousBlock();
         else if (k == NzToken.Create)
             result = ParseOracleCreateOrFallback();
@@ -113,7 +115,10 @@ public partial class OracleSqlParser : NzSqlParser
         if (IsOracleNameToken(Peek().Kind))
             Advance();
 
-        return new OracleAnonymousBlockStatement(FromToken(startTok), tokens);
+        // Structured analysis (symbols/scopes/embedded SQL) without strict
+        // errors: anonymous blocks stay token sequences, like the reference.
+        var (analysis, _) = OraclePlSqlAnalyzer.Analyze(tokens, OraclePlSqlUnitForm.Anonymous, strict: false);
+        return new OracleAnonymousBlockStatement(FromToken(startTok), tokens) { Analysis = analysis };
     }
 
     // ====== CREATE FUNCTION / PROCEDURE / PACKAGE / TRIGGER Units ======
@@ -189,7 +194,26 @@ public partial class OracleSqlParser : NzSqlParser
         if (IsOracleNameToken(Peek().Kind))
             Advance();
 
-        return new OracleProgramUnitStatement(FromToken(startTok), effectiveKind, name, tokens);
+        // Structured analysis in strict mode: malformed declaration/statement
+        // forms inside CREATE units are parse errors, not token soup.
+        var form = effectiveKind switch
+        {
+            OracleProgramUnitKind.Procedure => OraclePlSqlUnitForm.Procedure,
+            OracleProgramUnitKind.Function => OraclePlSqlUnitForm.Function,
+            OracleProgramUnitKind.Package => OraclePlSqlUnitForm.Package,
+            OracleProgramUnitKind.PackageBody => OraclePlSqlUnitForm.PackageBody,
+            _ => OraclePlSqlUnitForm.Trigger,
+        };
+        var (analysis, errors) = OraclePlSqlAnalyzer.Analyze(tokens, form, strict: true);
+        foreach (var (message, tokenIndex) in errors)
+        {
+            if (tokenIndex >= 0 && tokenIndex < tokens.Length)
+            {
+                AddParserError(message, tokens[tokenIndex], "PAR001");
+            }
+        }
+
+        return new OracleProgramUnitStatement(FromToken(startTok), effectiveKind, name, tokens) { Analysis = analysis };
     }
 
     /// <summary>
@@ -268,7 +292,7 @@ public partial class OracleSqlParser : NzSqlParser
         kind is NzToken.Identifier or NzToken.QuotedIdentifier or NzToken.OracleQualifiedFunction
             or NzToken.Value or NzToken.Public or NzToken.Owner or NzToken.Hash or NzToken.Start
             or NzToken.Replace or NzToken.Out or NzToken.Inout or NzToken.Perform or NzToken.Reverse
-            or NzToken.Warning or NzToken.Within;
+            or NzToken.Warning or NzToken.Within or NzToken.Outer;
 
     /// <summary>
     /// Consumes a routine member: the FUNCTION/PROCEDURE keyword, its header

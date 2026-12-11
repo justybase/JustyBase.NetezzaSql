@@ -182,11 +182,10 @@ public partial class NzSqlVisitor
             case CommentStatement s: Visit(s); break;
             case GroomStatement s: Visit(s); break;
             case GenerateStatisticsStatement s: Visit(s); break;
-            // Oracle dialect statements keep their body as an opaque token
-            // range; there is nothing to validate inside (mirrors the reference
-            // TypeScript visitor, which has no Oracle-specific handling).
-            case OracleAnonymousBlockStatement s: break;
-            case OracleProgramUnitStatement s: break;
+            // Oracle PL/SQL blocks/units carry a structured analysis from the
+            // parser; scope validation lives in NzSqlVisitor.Oracle.cs.
+            case OracleAnonymousBlockStatement s: Visit(s); break;
+            case OracleProgramUnitStatement s: Visit(s); break;
             case Db2DeclareGlobalTempTableStatement s: break;
             case Db2CreateAliasStatement s: break;
             case Db2CreateNicknameStatement s: break;
