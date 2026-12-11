@@ -138,6 +138,30 @@ public class OracleLintRulesTests
         Assert.Empty(Run(sql, "ORA004"));
     }
 
+    // ====== ORA005: comparison with NULL ======
+
+    [Theory]
+    [InlineData("SELECT * FROM employees WHERE manager_id = NULL;")]
+    [InlineData("SELECT * FROM employees WHERE manager_id <> NULL;")]
+    [InlineData("SELECT * FROM employees WHERE NULL != manager_id;")]
+    [InlineData("SELECT * FROM employees WHERE salary >= NULL;")]
+    public void ORA005_NullComparison_Flags(string sql)
+    {
+        var issues = Run(sql, "ORA005");
+        Assert.Single(issues);
+        Assert.Equal(LintSeverity.Warning, issues[0].Severity);
+    }
+
+    [Theory]
+    [InlineData("SELECT * FROM employees WHERE manager_id IS NULL;")]
+    [InlineData("SELECT * FROM employees WHERE manager_id IS NOT NULL;")]
+    [InlineData("SELECT * FROM employees WHERE manager_id = NULLIF(manager_id, 0);")]
+    [InlineData("SELECT 'x = NULL' FROM DUAL;")]
+    public void ORA005_NullComparison_SilentForValidForms(string sql)
+    {
+        Assert.Empty(Run(sql, "ORA005"));
+    }
+
     // ====== StatementEnd / q-quote (port of oracleAuthoring.test.ts) ======
 
     [Fact]
@@ -181,6 +205,7 @@ public class OracleLintRulesTests
         Assert.True(registry.HasRule("ORA002"));
         Assert.True(registry.HasRule("ORA003"));
         Assert.True(registry.HasRule("ORA004"));
+        Assert.True(registry.HasRule("ORA005"));
     }
 
     [Fact]

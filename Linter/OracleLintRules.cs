@@ -15,6 +15,7 @@ public static class OracleLintRules
         new RuleORA002_DeleteWithoutWhere(),
         new RuleORA003_UpdateWithoutWhere(),
         new RuleORA004_RownumWithOrderBy(),
+        new RuleORA005_NullComparison(),
     ];
 }
 
@@ -74,6 +75,26 @@ public class RuleORA004_RownumWithOrderBy : LintRule
                 !Regex.IsMatch(after, @"\bFETCH\s+(?:FIRST|NEXT)\b", RegexOptions.IgnoreCase))
                 yield return new LintIssue(Id, $"{Id}: {Description}", DefaultSeverity,
                     m.Index, m.Index + m.Length);
+        }
+    }
+}
+
+// ====== ORA005: comparison with NULL ======
+public sealed class RuleORA005_NullComparison : LintRule
+{
+    public override string Id => "ORA005";
+    public override string Name => "Comparison With NULL";
+    public override string Description => "Comparing with NULL using =, <>, !=, >= or <= is always UNKNOWN in Oracle, so the predicate can never be true. Use IS NULL or IS NOT NULL instead.";
+    public override LintSeverity DefaultSeverity => LintSeverity.Warning;
+    public override RuleCost Cost => RuleCost.Cheap;
+
+    public override IEnumerable<LintIssue> Check(string sql)
+    {
+        foreach (Match m in Regex.Matches(sql, @"(?:(?:<>|!=|>=|<=|=)\s*NULL\b|\bNULL\s*(?:<>|!=|>=|<=|=))", RegexOptions.IgnoreCase))
+        {
+            if (LintHelpers.IsInsideStringOrComment(sql, m.Index)) continue;
+            yield return new LintIssue(Id, $"{Id}: {Description}", DefaultSeverity,
+                m.Index, m.Index + m.Length);
         }
     }
 }
