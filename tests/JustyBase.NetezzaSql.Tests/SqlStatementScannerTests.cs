@@ -151,6 +151,81 @@ public sealed class SqlStatementScannerTests
     }
 
     [Fact]
+    public void Oracle_DeclareSectionSemicolonsStayOneStatement()
+    {
+        const string source = "DECLARE v NUMBER; c NUMBER := 1; BEGIN v := c; END; SELECT 1 FROM DUAL;";
+        var scan = SqlStatementScanner.Scan(source, SqlDialect.Oracle);
+
+        Assert.Equal(2, scan.Statements.Count);
+        Assert.Contains("DECLARE", scan.Statements[0].Slice(source).ToString());
+    }
+
+    [Fact]
+    public void Oracle_DeclareWithNestedSubprogramStaysOneStatement()
+    {
+        const string source = "DECLARE PROCEDURE p AS BEGIN NULL; END p; BEGIN p; END; SELECT 1 FROM DUAL;";
+        var scan = SqlStatementScanner.Scan(source, SqlDialect.Oracle);
+
+        Assert.Equal(2, scan.Statements.Count);
+    }
+
+    [Fact]
+    public void Oracle_LabelledBlockStaysOneStatement()
+    {
+        const string source = "<<outer>> BEGIN NULL; END outer; SELECT 1 FROM DUAL;";
+        var scan = SqlStatementScanner.Scan(source, SqlDialect.Oracle);
+
+        Assert.Equal(2, scan.Statements.Count);
+    }
+
+    [Fact]
+    public void Oracle_CaseExpressionAndCaseStatement()
+    {
+        const string source = "SELECT CASE WHEN 1 = 1 THEN 'a' ELSE 'b' END FROM DUAL; BEGIN CASE WHEN 1 = 1 THEN NULL; END CASE; END; SELECT 2 FROM DUAL;";
+        var scan = SqlStatementScanner.Scan(source, SqlDialect.Oracle);
+
+        Assert.Equal(3, scan.Statements.Count);
+    }
+
+    [Fact]
+    public void Oracle_CreatePackageSpecStaysOneStatement()
+    {
+        const string source = "CREATE OR REPLACE PACKAGE pkg AS FUNCTION f RETURN NUMBER; PROCEDURE p(x NUMBER); END pkg; SELECT 1 FROM DUAL;";
+        var scan = SqlStatementScanner.Scan(source, SqlDialect.Oracle);
+
+        Assert.Equal(2, scan.Statements.Count);
+        Assert.Contains("END pkg", scan.Statements[0].Slice(source).ToString());
+    }
+
+    [Fact]
+    public void Oracle_CreatePackageBodyStaysOneStatement()
+    {
+        const string source = "CREATE OR REPLACE PACKAGE BODY pkg AS FUNCTION f RETURN NUMBER IS BEGIN RETURN 1; END f; PROCEDURE p(x NUMBER) IS BEGIN NULL; END p; END pkg; SELECT 1 FROM DUAL;";
+        var scan = SqlStatementScanner.Scan(source, SqlDialect.Oracle);
+
+        Assert.Equal(2, scan.Statements.Count);
+        Assert.Contains("END pkg", scan.Statements[0].Slice(source).ToString());
+    }
+
+    [Fact]
+    public void Oracle_CreateProcedureWithDeclarationsStaysOneStatement()
+    {
+        const string source = "CREATE OR REPLACE PROCEDURE p AS v NUMBER; BEGIN v := 1; END; SELECT 1 FROM DUAL;";
+        var scan = SqlStatementScanner.Scan(source, SqlDialect.Oracle);
+
+        Assert.Equal(2, scan.Statements.Count);
+    }
+
+    [Fact]
+    public void Oracle_ExitWhenLoopStaysOneStatement()
+    {
+        const string source = "BEGIN LOOP EXIT WHEN TRUE; END LOOP; END; SELECT 1 FROM DUAL;";
+        var scan = SqlStatementScanner.Scan(source, SqlDialect.Oracle);
+
+        Assert.Equal(2, scan.Statements.Count);
+    }
+
+    [Fact]
     public void Split_ReturnsStatementTextInOrder()
     {
         var statements = SqlStatementScanner.Split("SELECT 1; SELECT 2;", SqlDialect.Db2);

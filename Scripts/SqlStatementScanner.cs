@@ -624,12 +624,24 @@ public static class SqlStatementScanner
         var beginDepth = 0;
         var caseDepth = 0;
         var unterminated = false;
+        // DECLARE sections and CREATE unit headers contain semicolons before
+        // the first BEGIN (declarations, package spec members); those must not
+        // split the statement. inPlSqlUnit tracks CREATE PACKAGE/PROCEDURE/
+        // FUNCTION/TRIGGER/TYPE units until their closing END.
+        var inDeclareSection = false;
+        var headerHasRoutine = false;
+        var inPlSqlUnit = false;
+        var unitIsMultiMember = false;
+        var unitEndSeen = false;
+        var beginSeenSinceSemicolon = false;
+        var createStage = 0;
+        var skipNextCaseIncrement = false;
 
         while (index < source.Length)
         {
             if (IsSlashLine(source, index))
             {
-                if (beginDepth == 0 && hasCode)
+                if (beginDepth == 0 && hasCode && !inDeclareSection && (!inPlSqlUnit || unitEndSeen))
                 {
                     PushStatement(statements, source, start, index);
                 }
@@ -643,6 +655,13 @@ public static class SqlStatementScanner
                 hasCode = false;
                 beginDepth = 0;
                 caseDepth = 0;
+                inDeclareSection = false;
+                headerHasRoutine = false;
+                inPlSqlUnit = false;
+                unitIsMultiMember = false;
+                unitEndSeen = false;
+                beginSeenSinceSemicolon = false;
+                createStage = 0;
                 continue;
             }
 
@@ -728,13 +747,87 @@ public static class SqlStatementScanner
                 var wordStart = index;
                 index = WordEnd(source, index);
                 var word = source[wordStart..index];
+
+                // CREATE [OR REPLACE] <unit> header tracking (stage machine):
+                // 1 after CREATE, 2 after OR, 3 after REPLACE, then the unit word.
+                if (word.Equals("create", StringComparison.OrdinalIgnoreCase) && beginDepth == 0 && caseDepth == 0)
+                {
+                    createStage = 1;
+                }
+                else if (createStage == 1 && word.Equals("or", StringComparison.OrdinalIgnoreCase))
+                {
+                    createStage = 2;
+                }
+                else if (createStage == 2 && word.Equals("replace", StringComparison.OrdinalIgnoreCase))
+                {
+                    createStage = 3;
+                }
+                else if (createStage is 1 or 3)
+                {
+                    if (word.Equals("package", StringComparison.OrdinalIgnoreCase)
+                        || word.Equals("type", StringComparison.OrdinalIgnoreCase))
+                    {
+                        inPlSqlUnit = true;
+                        unitIsMultiMember = true;
+                    }
+                    else if (word.Equals("procedure", StringComparison.OrdinalIgnoreCase)
+                        || word.Equals("function", StringComparison.OrdinalIgnoreCase)
+                        || word.Equals("trigger", StringComparison.OrdinalIgnoreCase))
+                    {
+                        inPlSqlUnit = true;
+                        unitIsMultiMember = false;
+                    }
+
+                    createStage = 0;
+                }
+                else if (createStage == 2)
+                {
+                    createStage = 0;
+                }
+
+                if (word.Equals("declare", StringComparison.OrdinalIgnoreCase)
+                    && beginDepth == 0 && caseDepth == 0 && !inPlSqlUnit)
+                {
+                    inDeclareSection = true;
+                }
+
+                if (inDeclareSection && beginDepth == 0
+                    && (word.Equals("procedure", StringComparison.OrdinalIgnoreCase)
+                        || word.Equals("function", StringComparison.OrdinalIgnoreCase)))
+                {
+                    headerHasRoutine = true;
+                }
+
                 if (word.Equals("begin", StringComparison.OrdinalIgnoreCase))
                 {
+                    bool atDepthZero = beginDepth == 0 && caseDepth == 0;
+                    if (atDepthZero && inPlSqlUnit)
+                    {
+                        beginSeenSinceSemicolon = true;
+                    }
+
+                    if (atDepthZero && inDeclareSection && !headerHasRoutine)
+                    {
+                        // The outer block BEGIN: the declaration section is done.
+                        // A BEGIN after a PROCEDURE/FUNCTION header belongs to
+                        // that nested subprogram and keeps the section open.
+                        inDeclareSection = false;
+                    }
+
                     beginDepth++;
                 }
                 else if (word.Equals("case", StringComparison.OrdinalIgnoreCase))
                 {
-                    caseDepth++;
+                    // The CASE of an END CASE pair was already accounted for by
+                    // the END handling; do not count it a second time.
+                    if (skipNextCaseIncrement)
+                    {
+                        skipNextCaseIncrement = false;
+                    }
+                    else
+                    {
+                        caseDepth++;
+                    }
                 }
                 else if (word.Equals("end", StringComparison.OrdinalIgnoreCase))
                 {
@@ -743,6 +836,7 @@ public static class SqlStatementScanner
                     if (next is not null && next.Equals("case", StringComparison.OrdinalIgnoreCase))
                     {
                         caseDepth = Math.Max(0, caseDepth - 1);
+                        skipNextCaseIncrement = true;
                     }
                     else if (!isCompoundEnd)
                     {
@@ -752,7 +846,22 @@ public static class SqlStatementScanner
                         }
                         else
                         {
+                            int depthBefore = beginDepth;
                             beginDepth = Math.Max(0, beginDepth - 1);
+                            if (inPlSqlUnit && !unitEndSeen)
+                            {
+                                if (unitIsMultiMember && depthBefore == 0 && !beginSeenSinceSemicolon)
+                                {
+                                    // Final END of a PACKAGE/TYPE unit (member ENDs
+                                    // close a BEGIN first, so they never land here).
+                                    unitEndSeen = true;
+                                }
+                                else if (!unitIsMultiMember && depthBefore == 1 && beginDepth == 0)
+                                {
+                                    // The single body BEGIN...END of a routine unit.
+                                    unitEndSeen = true;
+                                }
+                            }
                         }
                     }
                 }
@@ -764,12 +873,26 @@ public static class SqlStatementScanner
             if (current == ';')
             {
                 hasCode = true;
-                if (beginDepth == 0)
+                bool canSplit = beginDepth == 0
+                    && !inDeclareSection
+                    && (!inPlSqlUnit || unitEndSeen);
+                if (canSplit)
                 {
                     PushStatement(statements, source, start, index);
                     start = index + 1;
                     hasCode = false;
                     caseDepth = 0;
+                    inPlSqlUnit = false;
+                    unitIsMultiMember = false;
+                    unitEndSeen = false;
+                    createStage = 0;
+                }
+                else
+                {
+                    // Semicolon inside a declaration section or unit header/body:
+                    // the next BEGIN/END search starts after this point.
+                    beginSeenSinceSemicolon = false;
+                    headerHasRoutine = false;
                 }
 
                 index++;
@@ -789,7 +912,7 @@ public static class SqlStatementScanner
             PushStatement(statements, source, start, source.Length);
         }
 
-        if (beginDepth > 0 || caseDepth > 0)
+        if (beginDepth > 0 || caseDepth > 0 || inDeclareSection || (inPlSqlUnit && !unitEndSeen))
         {
             unterminated = true;
         }
