@@ -23,6 +23,7 @@ This document tracks which `JustyBase.Core` / `JustyBase.ImportExport` surfaces 
 | Neutral engine snapshot (`EngineSnapshot`) | **Production (desktop; converters in all engine libraries)** | Every per-engine library converts its typed snapshot via `ToEngineSnapshot()`; the desktop schema browser resolves objects/columns through the neutral model. Typed snapshots remain the loader/cache currency |
 | History / snippets / session vars persistence | **Scaffold (deferred)** | In-memory Core API only; hosts keep file/DB persistence |
 | Grid `CellStatsCalculator` | **Production (Avalonia + Legacy)** | Typed numeric **selection** stats shown in the window bottom bar (80 ms debounce). Avalonia `ResultGridStatsService` and Legacy `CustomDataGridView` both call the shared calculator. Legacy grid **Summaries** remain a separate column-aggregate feature (whole-column SUM/AVG/COUNT row) |
+| Result operations (`ResultOperations`) | **Production (desktop)** | Pure filter/sort/aggregate/distinct/profile/group/pivot/chart computations in Core; desktop `ResultStoreOps` only shapes JSON and pages. Avalonia grid grouping still local |
 | `DatabaseTypeChooser` | **Two APIs (documented)** | ImportExport `Infer(names, sampleRows)` is batch-only. Avalonia Common.Tools streaming chooser remains SoT for Excel/CSV UI until parity audit |
 | Credentials / DualCredentialStore | **Scaffold (deferred)** | Ports only — does **not** migrate JBAG↔JBCG |
 | Multi-DB ports | **Scaffold (deferred)** | Interfaces only |
