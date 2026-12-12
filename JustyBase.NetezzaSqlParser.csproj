@@ -38,6 +38,7 @@
     <Compile Remove="JustyBase.MySql\**\*.cs" />
     <Compile Remove="JustyBase.DuckDb\**\*.cs" />
     <Compile Remove="JustyBase.Db2\**\*.cs" />
+    <Compile Remove="JustyBase.Oracle\**\*.cs" />
     <Compile Remove="JustyBase.Core\**\*.cs" />
     <Compile Remove="JustyBase.ImportExport\**\*.cs" />
     <Compile Remove="JustyBase.Parquet\**\*.cs" />
