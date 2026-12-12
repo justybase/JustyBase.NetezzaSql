@@ -15,6 +15,7 @@
       "JustyBase.Postgres/JustyBase.Postgres.csproj",
       "JustyBase.MySql/JustyBase.MySql.csproj",
       "JustyBase.DuckDb/JustyBase.DuckDb.csproj",
+      "JustyBase.Db2/JustyBase.Db2.csproj",
       "samples/JustyBase.NetezzaSql.Sample/JustyBase.NetezzaSql.Sample.csproj",
       "tests/JustyBase.NetezzaSql.Tests/JustyBase.NetezzaSql.Tests.csproj",
       "tests/JustyBase.Netezza.Tests/JustyBase.Netezza.Tests.csproj",
@@ -24,6 +25,7 @@
       "tests/JustyBase.Postgres.Tests/JustyBase.Postgres.Tests.csproj",
       "tests/JustyBase.MySql.Tests/JustyBase.MySql.Tests.csproj",
       "tests/JustyBase.DuckDb.Tests/JustyBase.DuckDb.Tests.csproj",
+      "tests/JustyBase.Db2.Tests/JustyBase.Db2.Tests.csproj",
       "tests/JustyBase.NetezzaSql.IntegrationTests/JustyBase.NetezzaSql.IntegrationTests.csproj",
       "tests/JustyBase.NetezzaSql.Benchmarks/JustyBase.NetezzaSql.Benchmarks.csproj"
     ]

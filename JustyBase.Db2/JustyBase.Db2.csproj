@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- PackageId must differ from the JustyBase.Db2 driver package: NuGet would
+         substitute that package dependency with this project and drop the driver. -->
+    <PackageId>JustyBase.Db2.Metadata</PackageId>
+    <RootNamespace>JustyBase.Db2</RootNamespace>
+    <!-- Distinct from the IBMCompat driver's internal assembly name (also JustyBase.Db2),
+         which hosts reference side by side with this metadata library. -->
+    <AssemblyName>JustyBase.Db2.Metadata</AssemblyName>
+    <PackageDescription>UI-agnostic Db2 LUW metadata, parser schema, and DDL integration components.</PackageDescription>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>db2;luw;metadata;schema;ddl;justybase</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\JustyBase.NetezzaSqlParser.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>
