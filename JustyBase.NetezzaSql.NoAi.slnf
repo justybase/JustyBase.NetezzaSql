@@ -10,10 +10,12 @@
       "JustyBase.ImportExport/JustyBase.ImportExport.csproj",
       "JustyBase.Parquet/JustyBase.Parquet.csproj",
       "JustyBase.Sqlite/JustyBase.Sqlite.csproj",
+      "JustyBase.MsSql/JustyBase.MsSql.csproj",
       "samples/JustyBase.NetezzaSql.Sample/JustyBase.NetezzaSql.Sample.csproj",
       "tests/JustyBase.NetezzaSql.Tests/JustyBase.NetezzaSql.Tests.csproj",
       "tests/JustyBase.Netezza.Tests/JustyBase.Netezza.Tests.csproj",
       "tests/JustyBase.Sqlite.Tests/JustyBase.Sqlite.Tests.csproj",
+      "tests/JustyBase.MsSql.Tests/JustyBase.MsSql.Tests.csproj",
       "tests/JustyBase.NetezzaSql.IntegrationTests/JustyBase.NetezzaSql.IntegrationTests.csproj",
       "tests/JustyBase.NetezzaSql.Benchmarks/JustyBase.NetezzaSql.Benchmarks.csproj"
     ]
