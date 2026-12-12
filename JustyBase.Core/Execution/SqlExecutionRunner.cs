@@ -15,7 +15,9 @@ public abstract record SqlExecutionEvent(int StatementIndex, string Sql)
     /// <param name="RecordsAffected">Affected row count for non-query statements; -1 for query chunks.</param>
     /// <param name="ColumnNames">Result column names; present on the first batch of a query statement.</param>
     /// <param name="ColumnTypes">Result column type names, aligned with <paramref name="ColumnNames"/>.</param>
-    public sealed record Batch(int Index, string Text, IReadOnlyList<IReadOnlyList<object?>> Rows, int RecordsAffected = -1, IReadOnlyList<string>? ColumnNames = null, IReadOnlyList<string>? ColumnTypes = null)
+    /// <param name="FieldTypes">CLR field types per column (first batch of a query); host-local metadata, ignored by wire shaping.</param>
+    /// <param name="NumericScales">Per-column numeric scales when the driver reports them; null when unknown.</param>
+    public sealed record Batch(int Index, string Text, IReadOnlyList<IReadOnlyList<object?>> Rows, int RecordsAffected = -1, IReadOnlyList<string>? ColumnNames = null, IReadOnlyList<string>? ColumnTypes = null, IReadOnlyList<Type>? FieldTypes = null, IReadOnlyList<short>? NumericScales = null)
         : SqlExecutionEvent(Index, Text);
     public sealed record Completed(int Index, string Text, int RecordsAffected = -1) : SqlExecutionEvent(Index, Text);
     public sealed record Failed(int Index, string Text, Exception Error) : SqlExecutionEvent(Index, Text);
