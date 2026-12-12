@@ -86,7 +86,8 @@ public sealed partial class SqlRiskAnalysisService
     private static partial System.Text.RegularExpressions.Regex DropRegex();
 }
 
-internal static class SqlTextMasker
+/// <summary>Blanks out string literals and comments so lexical checks cannot be fooled by quoted text.</summary>
+public static class SqlTextMasker
 {
     public static string MaskLiteralsAndComments(string text)
     {
