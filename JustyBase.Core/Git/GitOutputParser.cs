@@ -5,7 +5,7 @@ namespace JustyBase.Core.Git;
 /// <summary>Parses porcelain status and custom log formats from system git output.</summary>
 public static class GitOutputParser
 {
-    public const string LogFormat = "%H%x09%h%x09%P%x09%an%x09%aI%x09%d%x09%G?%x09%s";
+    public const string LogFormat = "%H%x09%h%x09%P%x09%an%x09%ae%x09%aI%x09%d%x09%G?%x09%s";
 
     public static IReadOnlyList<GitFileStatus> ParsePorcelainStatus(string output)
     {
@@ -16,7 +16,7 @@ public static class GitOutputParser
         using var reader = new StringReader(output);
         while (reader.ReadLine() is { } line)
         {
-            if (line.Length < 3)
+            if (line.Length < 3 || line.StartsWith("## ", StringComparison.Ordinal))
                 continue;
 
             char x = line[0];
@@ -134,19 +134,22 @@ public static class GitOutputParser
             if (parts.Length < 5)
                 continue;
 
-            // Current format: %H %h %P %an %aI %d %G? %s. The legacy 5-field format
+            // Current format: %H %h %P %an %ae %aI %d %G? %s. The legacy 5-field format
             // (%H %h %an %aI %s) is still accepted for robustness.
             bool legacy = parts.Length == 5;
+            if (!legacy && parts.Length < 9)
+                continue;
             string parentsField = legacy ? string.Empty : parts[2];
             string author = legacy ? parts[2] : parts[3];
-            string dateField = legacy ? parts[3] : parts[4];
-            string decorations = legacy ? string.Empty : parts[5].Trim();
-            GitSignatureStatus signature = legacy || parts[6].Length == 0
+            string email = legacy ? string.Empty : parts[4];
+            string dateField = legacy ? parts[3] : parts[5];
+            string decorations = legacy ? string.Empty : parts[6].Trim();
+            GitSignatureStatus signature = legacy || parts[7].Length == 0
                 ? GitSignatureStatus.None
-                : MapSignatureStatus(parts[6][0]);
+                : MapSignatureStatus(parts[7][0]);
             string subject = legacy
                 ? parts[4]
-                : string.Join('\t', parts.Skip(7));
+                : string.Join('\t', parts.Skip(8));
 
             if (!DateTimeOffset.TryParse(dateField, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset date))
                 date = DateTimeOffset.MinValue;
@@ -163,6 +166,7 @@ public static class GitOutputParser
                     : parentsField.Split(' ', StringSplitOptions.RemoveEmptyEntries),
                 Decorations = decorations,
                 SignatureStatus = signature,
+                Email = email,
             });
         }
 

@@ -77,12 +77,58 @@ public sealed class SystemGitService : IGitService
             }
         }
 
-        GitCommandResult statusResult = await RunAsync(repoPath, ["status", "--porcelain=v1", "-u"], cancellationToken).ConfigureAwait(false);
+        GitCommandResult statusResult = await RunAsync(repoPath, ["status", "--porcelain=v1", "-b", "-u"], cancellationToken).ConfigureAwait(false);
         IReadOnlyList<GitFileStatus> files = statusResult.Succeeded
             ? GitOutputParser.ParsePorcelainStatus(statusResult.StandardOutput)
             : [];
 
-        return new GitRepoStatus(repoPath, branch, detached, files);
+        var (upstream, ahead, behind) = ParseBranchHeader(statusResult.StandardOutput);
+        return new GitRepoStatus(repoPath, branch, detached, files)
+        {
+            Upstream = upstream,
+            Ahead = ahead,
+            Behind = behind,
+        };
+    }
+
+    // Parses the "## branch...upstream [ahead N, behind M]" header (first line of
+    // `status --porcelain=v1 -b`); returns (null, 0, 0) when no tracking info exists.
+    private static (string? Upstream, int Ahead, int Behind) ParseBranchHeader(string statusOutput)
+    {
+        foreach (var line in statusOutput.Split('\n'))
+        {
+            var trimmed = line.TrimEnd('\r');
+            if (!trimmed.StartsWith("## ", StringComparison.Ordinal))
+                continue;
+            var header = trimmed[3..].Trim();
+            if (header.StartsWith("HEAD (no branch)", StringComparison.Ordinal))
+                return (null, 0, 0);
+            var main = header.Split(" [")[0];
+            var parts = main.Split("..", 2);
+            if (parts.Length < 2)
+                return (null, 0, 0);
+            string upstream = parts[1].Split('[')[0].Trim();
+            var bracket = main.IndexOf('[');
+            int ahead = 0, behind = 0;
+            if (bracket >= 0)
+            {
+                var inside = main[bracket..];
+                ahead = ExtractHeaderCount(inside, "ahead ");
+                behind = ExtractHeaderCount(inside, "behind ");
+            }
+            return (upstream.Length > 0 ? upstream : null, ahead, behind);
+        }
+        return (null, 0, 0);
+    }
+
+    private static int ExtractHeaderCount(string text, string marker)
+    {
+        var index = text.IndexOf(marker, StringComparison.Ordinal);
+        if (index < 0) return 0;
+        var rest = text[(index + marker.Length)..];
+        var end = rest.IndexOfAny([',', ']', ' ']);
+        var number = end < 0 ? rest : rest[..end];
+        return int.TryParse(number, out var v) ? v : 0;
     }
 
     public Task<GitCommandResult> StageAsync(string repoPath, IReadOnlyList<string> paths, CancellationToken cancellationToken = default)
@@ -161,7 +207,12 @@ public sealed class SystemGitService : IGitService
         if (string.IsNullOrWhiteSpace(target))
             return Task.FromResult(GitCommandResult.Failure(1, string.Empty, "Reset target is required."));
 
-        string flag = mode == GitResetMode.Hard ? "--hard" : "--mixed";
+        string flag = mode switch
+        {
+            GitResetMode.Hard => "--hard",
+            GitResetMode.Soft => "--soft",
+            _ => "--mixed",
+        };
         return RunAsync(repoPath, ["reset", flag, target.Trim()], cancellationToken);
     }
 
@@ -257,6 +308,85 @@ public sealed class SystemGitService : IGitService
     public Task<GitCommandResult> PushAsync(string repoPath, CancellationToken cancellationToken = default) =>
         RunAsync(repoPath, ["push"], cancellationToken);
 
+    public async Task<IReadOnlyList<GitRemoteInfo>> GetRemotesAsync(string repoPath, CancellationToken cancellationToken = default)
+    {
+        GitCommandResult result = await RunAsync(repoPath, ["remote", "-v"], cancellationToken).ConfigureAwait(false);
+        if (!result.Succeeded)
+            return [];
+
+        var remotes = new Dictionary<string, string>(StringComparer.Ordinal);
+        var order = new List<string>();
+        foreach (var line in result.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length >= 2 && !remotes.ContainsKey(parts[0]))
+            {
+                remotes[parts[0]] = parts[1];
+                order.Add(parts[0]);
+            }
+        }
+        return order.Select(name => new GitRemoteInfo(name, remotes[name])).ToList();
+    }
+
+    public Task<GitCommandResult> FetchRemoteAsync(string repoPath, string remote, CancellationToken cancellationToken = default) =>
+        RunAsync(repoPath, ["fetch", remote], cancellationToken);
+
+    public Task<GitCommandResult> PullRemoteAsync(string repoPath, string remote, string branch, CancellationToken cancellationToken = default) =>
+        RunAsync(repoPath, ["pull", remote, branch], cancellationToken);
+
+    public Task<GitCommandResult> PushRemoteAsync(string repoPath, string remote, string branch, bool setUpstream, CancellationToken cancellationToken = default)
+    {
+        var args = new List<string> { "push" };
+        if (setUpstream)
+            args.Add("-u");
+        args.Add(remote);
+        args.Add(branch);
+        return RunAsync(repoPath, args, cancellationToken);
+    }
+
+    public Task<GitCommandResult> MergeBranchAsync(string repoPath, string branchName, bool ffOnly, CancellationToken cancellationToken = default) =>
+        RunAsync(repoPath, ffOnly ? ["merge", "--ff-only", branchName] : ["merge", branchName], cancellationToken);
+
+    public Task<GitCommandResult> RenameBranchAsync(string repoPath, string oldName, string newName, CancellationToken cancellationToken = default) =>
+        RunAsync(repoPath, ["branch", "-m", oldName, newName], cancellationToken);
+
+    public Task<GitCommandResult> SetUpstreamAsync(string repoPath, string remote, string branch, CancellationToken cancellationToken = default) =>
+        RunAsync(repoPath, ["branch", $"--set-upstream-to={remote}/{branch}", branch], cancellationToken);
+
+    public async Task<string> GetDiffAsync(string repoPath, string path, bool staged, CancellationToken cancellationToken = default)
+    {
+        var args = new List<string> { "diff" };
+        if (staged)
+            args.Add("--cached");
+        args.Add("--");
+        args.Add(path);
+        GitCommandResult result = await RunAsync(repoPath, args, cancellationToken, trimOutput: false).ConfigureAwait(false);
+        return result.StandardOutput;
+    }
+
+    public async Task<string> GetCommitDiffAsync(string repoPath, string commitHash, CancellationToken cancellationToken = default)
+    {
+        GitCommandResult result = await RunAsync(repoPath, ["show", "--format=", commitHash], cancellationToken, trimOutput: false).ConfigureAwait(false);
+        return result.StandardOutput;
+    }
+
+    public async Task<string?> GetFileContentAsync(string repoPath, string rev, string path, CancellationToken cancellationToken = default)
+    {
+        GitCommandResult result = await RunAsync(repoPath, ["show", $"{rev}:{path}"], cancellationToken, trimOutput: false).ConfigureAwait(false);
+        return result.Succeeded ? result.StandardOutput : null;
+    }
+
+    public Task<GitCommandResult> ApplyPatchAsync(string repoPath, string patch, bool cached, bool reverse, CancellationToken cancellationToken = default)
+    {
+        var args = new List<string> { "apply" };
+        if (cached)
+            args.Add("--cached");
+        if (reverse)
+            args.Add("--reverse");
+        args.Add("--unidiff-zero");
+        return RunAsync(repoPath, args, cancellationToken, stdin: patch);
+    }
+
     public async Task<IReadOnlyList<GitBranchInfo>> GetBranchesAsync(string repoPath, CancellationToken cancellationToken = default)
     {
         GitCommandResult result = await RunAsync(repoPath, ["branch", "--list"], cancellationToken).ConfigureAwait(false);
@@ -303,7 +433,7 @@ public sealed class SystemGitService : IGitService
 
     public async Task<IReadOnlyList<GitCommitInfo>> GetCommitsAsync(string repoPath, int maxCount = 50, CancellationToken cancellationToken = default, int skip = 0)
     {
-        int count = Math.Clamp(maxCount, 1, 500);
+        int count = Math.Clamp(maxCount, 1, 1000);
         int skipCount = Math.Max(0, skip);
         var args = new List<string> { "log", $"-n{count}", "--topo-order", $"--pretty=format:{GitOutputParser.LogFormat}" };
         if (skipCount > 0)
@@ -415,7 +545,7 @@ public sealed class SystemGitService : IGitService
         if (string.IsNullOrWhiteSpace(filePath))
             return [];
 
-        int count = Math.Clamp(maxCount, 1, 500);
+        int count = Math.Clamp(maxCount, 1, 1000);
         string relative = MakeRelative(repoPath, filePath);
         GitCommandResult result = await RunAsync(
             repoPath,
@@ -721,7 +851,8 @@ public sealed class SystemGitService : IGitService
         string? workingDirectory,
         IReadOnlyList<string> arguments,
         CancellationToken cancellationToken,
-        bool trimOutput = true)
+        bool trimOutput = true,
+        string? stdin = null)
     {
         var startInfo = new ProcessStartInfo
         {
@@ -731,6 +862,7 @@ public sealed class SystemGitService : IGitService
                 : workingDirectory,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            RedirectStandardInput = stdin is not null,
             UseShellExecute = false,
             CreateNoWindow = true,
             StandardOutputEncoding = Encoding.UTF8,
@@ -776,6 +908,12 @@ public sealed class SystemGitService : IGitService
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
 
+        Task? stdinTask = null;
+        if (stdin is not null)
+        {
+            stdinTask = WriteStdinAsync(process, stdin);
+        }
+
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(DefaultTimeout);
 
@@ -797,6 +935,10 @@ public sealed class SystemGitService : IGitService
             {
                 int exitCode = await exitTcs.Task.ConfigureAwait(false);
                 await Task.WhenAll(stdoutClosedTcs.Task, stderrClosedTcs.Task).ConfigureAwait(false);
+                if (stdinTask is not null)
+                {
+                    try { await stdinTask.ConfigureAwait(false); } catch { /* broken pipe when git exits early */ }
+                }
                 string outText = stdout.ToString();
                 string errText = stderr.ToString();
                 if (trimOutput)
@@ -823,6 +965,23 @@ public sealed class SystemGitService : IGitService
         catch (OperationCanceledException)
         {
             return GitCommandResult.Failure(-1, stdout.ToString(), "Git command timed out.");
+        }
+    }
+
+    private static async Task WriteStdinAsync(Process process, string text)
+    {
+        try
+        {
+            await process.StandardInput.WriteAsync(text).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Git may exit before consuming the patch (e.g. rejected apply);
+            // the exit code already carries the authoritative result.
+        }
+        finally
+        {
+            try { process.StandardInput.Close(); } catch { }
         }
     }
 }

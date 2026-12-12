@@ -46,8 +46,8 @@ public sealed class GitOutputParserTests
     public void ParseLog_parses_custom_tab_format()
     {
         const string output =
-            "abcdef1234567890\tabcdef1\t9999aaaabbbbcccc dddd111122223333\tAlice\t2024-01-15T10:00:00+01:00\t (HEAD -> main, origin/main, tag: v1.0)\tG\tfeat: add panel\n" +
-            "1111222233334444\t1111222\t\tBob\t2024-02-01T12:30:00Z\t\tN\tfix: tip\twith tab";
+            "abcdef1234567890\tabcdef1\t9999aaaabbbbcccc dddd111122223333\tAlice\talice@example.com\t2024-01-15T10:00:00+01:00\t (HEAD -> main, origin/main, tag: v1.0)\tG\tfeat: add panel\n" +
+            "1111222233334444\t1111222\t\tBob\tbob@example.com\t2024-02-01T12:30:00Z\t\tN\tfix: tip\twith tab";
 
         IReadOnlyList<GitCommitInfo> commits = GitOutputParser.ParseLog(output);
 
@@ -55,6 +55,7 @@ public sealed class GitOutputParserTests
         Assert.Equal("abcdef1234567890", commits[0].Hash);
         Assert.Equal("abcdef1", commits[0].ShortHash);
         Assert.Equal("Alice", commits[0].Author);
+        Assert.Equal("alice@example.com", commits[0].Email);
         Assert.Equal("feat: add panel", commits[0].Subject);
         Assert.Equal(new DateTimeOffset(2024, 1, 15, 10, 0, 0, TimeSpan.FromHours(1)), commits[0].AuthorDate);
         Assert.Equal(["9999aaaabbbbcccc", "dddd111122223333"], commits[0].Parents);

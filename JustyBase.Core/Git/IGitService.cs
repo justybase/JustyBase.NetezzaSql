@@ -119,4 +119,37 @@ public interface IGitService
         string? name,
         string? email,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Configured remotes (fetch URLs), first occurrence per name.</summary>
+    Task<IReadOnlyList<GitRemoteInfo>> GetRemotesAsync(string repoPath, CancellationToken cancellationToken = default);
+
+    /// <summary>Fetches from a named remote (<c>git fetch &lt;remote&gt;</c>).</summary>
+    Task<GitCommandResult> FetchRemoteAsync(string repoPath, string remote, CancellationToken cancellationToken = default);
+
+    /// <summary>Pulls a branch from a named remote (<c>git pull &lt;remote&gt; &lt;branch&gt;</c>).</summary>
+    Task<GitCommandResult> PullRemoteAsync(string repoPath, string remote, string branch, CancellationToken cancellationToken = default);
+
+    /// <summary>Pushes a branch to a named remote, optionally setting upstream.</summary>
+    Task<GitCommandResult> PushRemoteAsync(string repoPath, string remote, string branch, bool setUpstream, CancellationToken cancellationToken = default);
+
+    /// <summary>Merges a branch, optionally fast-forward only.</summary>
+    Task<GitCommandResult> MergeBranchAsync(string repoPath, string branchName, bool ffOnly, CancellationToken cancellationToken = default);
+
+    /// <summary>Renames a branch (<c>git branch -m</c>).</summary>
+    Task<GitCommandResult> RenameBranchAsync(string repoPath, string oldName, string newName, CancellationToken cancellationToken = default);
+
+    /// <summary>Sets the upstream tracking branch for a local branch.</summary>
+    Task<GitCommandResult> SetUpstreamAsync(string repoPath, string remote, string branch, CancellationToken cancellationToken = default);
+
+    /// <summary>Raw unified diff text for one path (working tree or staged).</summary>
+    Task<string> GetDiffAsync(string repoPath, string path, bool staged, CancellationToken cancellationToken = default);
+
+    /// <summary>Raw patch text of one commit (<c>git show --format=</c>).</summary>
+    Task<string> GetCommitDiffAsync(string repoPath, string commitHash, CancellationToken cancellationToken = default);
+
+    /// <summary>File content at a revision (<c>git show rev:path</c>); null when not present.</summary>
+    Task<string?> GetFileContentAsync(string repoPath, string rev, string path, CancellationToken cancellationToken = default);
+
+    /// <summary>Applies a patch to the index and/or worktree (<c>git apply</c> with stdin).</summary>
+    Task<GitCommandResult> ApplyPatchAsync(string repoPath, string patch, bool cached, bool reverse, CancellationToken cancellationToken = default);
 }

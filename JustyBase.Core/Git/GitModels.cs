@@ -72,6 +72,9 @@ public sealed record GitCommitInfo(
 
     /// <summary>Signature verification status from <c>%G?</c>.</summary>
     public GitSignatureStatus SignatureStatus { get; init; } = GitSignatureStatus.None;
+
+    /// <summary>Author email (<c>%ae</c>); empty for legacy log lines without the field.</summary>
+    public string Email { get; init; } = string.Empty;
 }
 
 /// <summary>Verification result of a commit signature (<c>git log --format=%G?</c>).</summary>
@@ -119,7 +122,17 @@ public sealed record GitRepoStatus(
     string RepoPath,
     string BranchName,
     bool IsDetached,
-    IReadOnlyList<GitFileStatus> Files);
+    IReadOnlyList<GitFileStatus> Files)
+{
+    /// <summary>Upstream tracking branch (e.g. <c>origin/main</c>), or null when unset.</summary>
+    public string? Upstream { get; init; }
+
+    /// <summary>Commits ahead of upstream.</summary>
+    public int Ahead { get; init; }
+
+    /// <summary>Commits behind upstream.</summary>
+    public int Behind { get; init; }
+}
 
 public sealed record GitFileContents(
     string RelativePath,
@@ -147,9 +160,15 @@ public sealed record GitUserIdentity(
 public enum GitResetMode
 {
     Mixed,
-    Hard
+    Hard,
+    Soft
 }
 
 public sealed record GitStashInfo(
     string Ref,
     string Message);
+
+/// <summary>One configured remote (<c>git remote -v</c>, fetch URL).</summary>
+/// <param name="Name">Remote name.</param>
+/// <param name="Url">Fetch URL.</param>
+public sealed record GitRemoteInfo(string Name, string Url);
