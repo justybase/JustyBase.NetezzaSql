@@ -109,6 +109,43 @@ public sealed class SharedCoreTests
     }
 
     [Fact]
+    public async Task ExecutionRunner_interceptors_transform_skip_abort_and_continue()
+    {
+        var executed = new List<string>();
+        var runner = new SqlExecutionRunner(new RecordingBackend(executed), [new TestInterceptor()]);
+        var events = new List<SqlExecutionEvent>();
+        await foreach (var item in runner.RunStreamingAsync(new SqlExecutionRequest(
+            ["SELECT a", "SELECT skipme", "SELECT abortme", "SELECT after"], ContinueOnError: true)))
+        {
+            events.Add(item);
+        }
+
+        // SELECT a executed transformed; skipme never reached the backend; abort stopped the run.
+        Assert.Equal(["SELECT a /*transformed*/"], executed);
+        Assert.Equal(2, events.OfType<SqlExecutionEvent.Completed>().Count());
+        var failed = Assert.Single(events.OfType<SqlExecutionEvent.Failed>());
+        Assert.IsType<SqlStatementAbortedException>(failed.Error);
+        Assert.Contains("blocked by policy", failed.Error.Message);
+    }
+
+    [Fact]
+    public async Task ExecutionRunner_throwing_interceptor_fails_statement_and_continues_when_allowed()
+    {
+        var executed = new List<string>();
+        var runner = new SqlExecutionRunner(new RecordingBackend(executed), [new ThrowingInterceptor()]);
+        var events = new List<SqlExecutionEvent>();
+        await foreach (var item in runner.RunAsync(new SqlExecutionRequest(
+            ["SELECT boom", "SELECT ok"], ContinueOnError: true)))
+        {
+            events.Add(item);
+        }
+
+        Assert.Equal(["SELECT ok"], executed);
+        Assert.Single(events.OfType<SqlExecutionEvent.Failed>());
+        Assert.Single(events.OfType<SqlExecutionEvent.Completed>());
+    }
+
+    [Fact]
     public async Task Dual_credentials_migrate_legacy_profile_once()
     {
         var primary = new InMemoryCredentialStore();
@@ -166,6 +203,43 @@ public sealed class SharedCoreTests
         Assert.Equal("$counter", session!.VariableName);
         Assert.Equal("3", session.EvaluatedValue);
         Assert.DoesNotContain("__SessionVar__", session.SqlWithoutDefinition, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private sealed class RecordingBackend(List<string> executed) : ISqlExecutionBackend
+    {
+        public async IAsyncEnumerable<SqlExecutionEvent> ExecuteAsync(
+            int statementIndex,
+            string sql,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            executed.Add(sql);
+            yield return new SqlExecutionEvent.Batch(statementIndex, sql, [[1]]);
+            await Task.CompletedTask;
+        }
+    }
+
+    private sealed class TestInterceptor : ISqlStatementInterceptor
+    {
+        public ValueTask<SqlStatementDecision> InterceptAsync(SqlStatementContext context, CancellationToken cancellationToken = default)
+        {
+            if (context.Sql.Contains("abortme", StringComparison.Ordinal))
+                return ValueTask.FromResult<SqlStatementDecision>(new SqlStatementDecision.Abort("blocked by policy"));
+            if (context.Sql.Contains("skipme", StringComparison.Ordinal))
+                return ValueTask.FromResult<SqlStatementDecision>(new SqlStatementDecision.Skip("test skip"));
+            if (context.Sql == "SELECT a")
+                return ValueTask.FromResult<SqlStatementDecision>(new SqlStatementDecision.Execute(context.Sql + " /*transformed*/"));
+            return ValueTask.FromResult<SqlStatementDecision>(new SqlStatementDecision.Execute());
+        }
+    }
+
+    private sealed class ThrowingInterceptor : ISqlStatementInterceptor
+    {
+        public ValueTask<SqlStatementDecision> InterceptAsync(SqlStatementContext context, CancellationToken cancellationToken = default)
+        {
+            if (context.Sql.Contains("boom", StringComparison.Ordinal))
+                throw new InvalidOperationException("interceptor boom");
+            return ValueTask.FromResult<SqlStatementDecision>(new SqlStatementDecision.Execute());
+        }
     }
 
     private sealed class StreamingBackend(List<string> log) : ISqlExecutionBackend
