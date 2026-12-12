@@ -28,6 +28,17 @@ public sealed class SqlStatementScannerTests
     }
 
     [Fact]
+    public void Generic_NzProcedureBodyDoesNotSplit()
+    {
+        const string source = "CREATE OR REPLACE PROCEDURE P() RETURNS INTEGER LANGUAGE NZPLSQL AS BEGIN_PROC RETURN 1; END_PROC; SELECT 2";
+        var scan = SqlStatementScanner.Scan(source, SqlDialect.Netezza);
+
+        Assert.Equal(2, scan.Statements.Count);
+        Assert.Contains("END_PROC", scan.Statements[0].Slice(source).ToString());
+        Assert.Contains("SELECT 2", scan.Statements[1].Slice(source).ToString());
+    }
+
+    [Fact]
     public void Generic_SemicolonInsideParenthesesDoesNotSplit()
     {
         const string source = "SELECT (SELECT 1; SELECT 2); SELECT 3";

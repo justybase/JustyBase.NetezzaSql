@@ -932,6 +932,7 @@ public static class SqlStatementScanner
         var index = 0;
         var parenDepth = 0;
         var unterminated = false;
+        var inNzProcedure = false;
 
         while (index < source.Length)
         {
@@ -1037,6 +1038,20 @@ public static class SqlStatementScanner
                 continue;
             }
 
+            // NZPLSQL procedure bodies are BEGIN_PROC ... END_PROC blocks whose
+            // inner semicolons must not split the CREATE PROCEDURE statement.
+            if (IsWordStart(source, index))
+            {
+                var wordEnd = WordEnd(source, index);
+                var word = source.AsSpan(index, wordEnd - index);
+                if (word.Equals("BEGIN_PROC", StringComparison.OrdinalIgnoreCase))
+                    inNzProcedure = true;
+                else if (word.Equals("END_PROC", StringComparison.OrdinalIgnoreCase))
+                    inNzProcedure = false;
+                index = wordEnd;
+                continue;
+            }
+
             if (current == '(')
             {
                 parenDepth++;
@@ -1051,7 +1066,7 @@ public static class SqlStatementScanner
                 continue;
             }
 
-            if (current == ';' && parenDepth == 0)
+            if (current == ';' && parenDepth == 0 && !inNzProcedure)
             {
                 statements.Add(new SqlStatementSpan(start, index - start));
                 start = index + 1;
