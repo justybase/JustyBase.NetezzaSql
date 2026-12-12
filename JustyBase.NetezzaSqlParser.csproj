@@ -36,6 +36,7 @@
     <Compile Remove="JustyBase.Access\**\*.cs" />
     <Compile Remove="JustyBase.Postgres\**\*.cs" />
     <Compile Remove="JustyBase.MySql\**\*.cs" />
+    <Compile Remove="JustyBase.DuckDb\**\*.cs" />
     <Compile Remove="JustyBase.Core\**\*.cs" />
     <Compile Remove="JustyBase.ImportExport\**\*.cs" />
     <Compile Remove="JustyBase.Parquet\**\*.cs" />
