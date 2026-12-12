@@ -11,7 +11,7 @@ This document tracks which `JustyBase.Core` / `JustyBase.ImportExport` surfaces 
 | CSV export (`CsvExportWriter`) | **Production** | Legacy `TabularTextExporter` + Avalonia uncompressed CSV path |
 | Parquet + gzip/zip export | **Production** | `ParquetExportWriter` + `CompressedExportStreams` in ImportExport; Avalonia façade uses them. Excel / LZ4 / Brotli / Zstd remain host-backed |
 | Excel export | **Host-backed** | Different Xlsx/Xlsb writers per host |
-| Execution runner (`SqlExecutionRunner`) | **Scaffold (deferred)** | Contracts ready; hosts still use local runners |
+| Execution runner (`SqlExecutionRunner`) | **Production (desktop), scaffold (Avalonia)** | Desktop executes through `RunStreamingAsync` (chunked batches carrying column metadata, Tauri-parity preview/progress preserved). Avalonia's orchestration stack (risk gate, variables, explain) still runs locally; adoption pending |
 | Schema cache | **Production (Avalonia + Legacy)** | `NetezzaSchemaLoader` + `NetezzaSchemaCache` in `JustyBase.Netezza` are the shared catalog-loading SoT. Avalonia `NetezzaBase` plugin feeds its host stores from loader snapshots; Legacy `InitializeConnectionSchemaData` builds `NetezzaTableInfo`/column intervals/lookup/owners from loader snapshots, merges DISTSEQNO/ORGSEQNO from `GetLegacyDistributionColumnsSql`, and optionally feeds `NetezzaSchemaCache`. The retired `NetezzaCatalogSql.Legacy.cs` is deleted; Legacy `DownloadSchemaNetezza` keeps only the databases, descriptions and keys stages (`GetLegacyKeysSql`) |
 | Schema context menu SQL templates | **Production (partial)** | Core `SchemaContextMenuCatalog` is shared SQL SoT (`Ids.*`, `Format`). Avalonia/Legacy keep richer UI trees and host-only actions |
 | PostgreSQL catalog/DDL (`JustyBase.Postgres`) | **Production (Avalonia + desktop)** | Twin-engine pilot: one catalog SQL (ordinal-compatible with PluginBase `DatabaseService`), loader snapshots, DDL parts generator and monitor queries shared by PostgresPlugin and the web-technology desktop. DuckDB/Db2/Oracle catalogs are not migrated yet |
@@ -37,7 +37,7 @@ This document tracks which `JustyBase.Core` / `JustyBase.ImportExport` surfaces 
 
 ## Deferred (do not start without a product decision)
 
-- `SqlExecutionRunner` adoption by Avalonia/Legacy orchestration stacks
+- `SqlExecutionRunner` adoption by the Avalonia orchestration stack (desktop already streams through it)
 - Core `SchemaCache` as a replacement for host schema repositories
 - History / snippets / credential file formats
 - Unifying Avalonia streaming `DatabaseTypeChooser` with ImportExport `Infer` without parity tests

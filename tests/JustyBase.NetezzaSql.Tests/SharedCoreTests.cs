@@ -70,6 +70,45 @@ public sealed class SharedCoreTests
     }
 
     [Fact]
+    public async Task ExecutionRunnerStreaming_interleaves_backend_and_consumer_and_carries_columns()
+    {
+        var log = new List<string>();
+        var runner = new SqlExecutionRunner(new StreamingBackend(log));
+        var firstBatch = default(SqlExecutionEvent.Batch);
+        await foreach (var item in runner.RunStreamingAsync(new SqlExecutionRequest(["SELECT stream"])))
+        {
+            if (item is SqlExecutionEvent.Batch batch)
+            {
+                log.Add("consumer-batch");
+                firstBatch ??= batch;
+            }
+        }
+
+        Assert.Equal(["backend-1", "consumer-batch", "backend-2", "consumer-batch"], log);
+        Assert.Equal(["c1", "c2"], firstBatch!.ColumnNames);
+        Assert.Equal(["int", "text"], firstBatch.ColumnTypes);
+    }
+
+    [Fact]
+    public async Task ExecutionRunnerStreaming_midstream_failure_yields_failed_after_batches()
+    {
+        var runner = new SqlExecutionRunner(new StreamingBackend([]));
+        var events = new List<SqlExecutionEvent>();
+        await foreach (var item in runner.RunStreamingAsync(
+            new SqlExecutionRequest(["SELECT failure", "SELECT ok"], ContinueOnError: true)))
+        {
+            events.Add(item);
+        }
+
+        Assert.Equal(2, events.OfType<SqlExecutionEvent.Started>().Count());
+        Assert.Contains(events, item => item is SqlExecutionEvent.Batch);
+        Assert.Single(events.OfType<SqlExecutionEvent.Failed>());
+        Assert.Single(events.OfType<SqlExecutionEvent.Completed>());
+        var failedAt = events.FindIndex(e => e is SqlExecutionEvent.Failed);
+        Assert.Contains(events.Take(failedAt), e => e is SqlExecutionEvent.Batch);
+    }
+
+    [Fact]
     public async Task Dual_credentials_migrate_legacy_profile_once()
     {
         var primary = new InMemoryCredentialStore();
@@ -127,6 +166,26 @@ public sealed class SharedCoreTests
         Assert.Equal("$counter", session!.VariableName);
         Assert.Equal("3", session.EvaluatedValue);
         Assert.DoesNotContain("__SessionVar__", session.SqlWithoutDefinition, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private sealed class StreamingBackend(List<string> log) : ISqlExecutionBackend
+    {
+        public async IAsyncEnumerable<SqlExecutionEvent> ExecuteAsync(
+            int statementIndex,
+            string sql,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            log.Add("backend-1");
+            yield return new SqlExecutionEvent.Batch(statementIndex, sql, [[1, "one"]],
+                ColumnNames: ["c1", "c2"], ColumnTypes: ["int", "text"]);
+            await Task.Yield();
+
+            log.Add("backend-2");
+            yield return new SqlExecutionEvent.Batch(statementIndex, sql, [[2, "two"]]);
+
+            if (sql.Contains("failure", StringComparison.Ordinal))
+                throw new InvalidOperationException("synthetic mid-stream failure");
+        }
     }
 
     private sealed class TestBackend : ISqlExecutionBackend
