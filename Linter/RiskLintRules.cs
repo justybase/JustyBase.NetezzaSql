@@ -24,8 +24,32 @@ public static class RiskLintRules
     }
 
     /// <summary>Runs the risk checks directly (host merge point for analyze pipelines).</summary>
-    public static IReadOnlyList<LintIssue> Check(string sql, SqlDialect dialect) =>
-        ForDialect(dialect).SelectMany(rule => rule.Check(sql)).ToList();
+    public static IReadOnlyList<LintIssue> Check(string sql, SqlDialect dialect)
+    {
+        if (string.IsNullOrWhiteSpace(sql))
+            return [];
+
+        // One shared analysis pass for all four rules (masking + statement scan +
+        // risk regexes were previously repeated per rule).
+        var (risks, masked, spans) = AnalyzeOnce(sql, dialect);
+        if (risks.Count == 0)
+            return [];
+
+        return ForDialect(dialect)
+            .Cast<RiskRule>()
+            .SelectMany(rule => rule.IssuesFrom(sql, risks, masked, spans))
+            .ToList();
+    }
+
+    private static (IReadOnlyList<SqlRisk> Risks, string Masked, IReadOnlyList<SqlStatementSpan> Spans)
+        AnalyzeOnce(string sql, SqlDialect dialect)
+    {
+        var driverName = dialect == SqlDialect.Netezza ? "Netezza" : dialect.ToString();
+        var risks = new SqlRiskAnalysisService().Analyze(sql, driverName);
+        var masked = SqlTextMasker.MaskLiteralsAndComments(sql);
+        var spans = SqlStatementScanner.Scan(sql, dialect).Statements;
+        return (risks, masked, spans);
+    }
 
     public static IReadOnlyList<LintRule> ForDialect(SqlDialect dialect) =>
     [
@@ -53,16 +77,19 @@ public static class RiskLintRules
         {
             if (string.IsNullOrWhiteSpace(sql)) yield break;
 
-            var driverName = dialect == SqlDialect.Netezza ? "Netezza" : dialect.ToString();
-            var risks = new SqlRiskAnalysisService().Analyze(sql, driverName)
-                .Where(r => r.Kind == kind)
-                .ToList();
+            var (risks, masked, spans) = AnalyzeOnce(sql, dialect);
+            foreach (var issue in IssuesFrom(sql, risks, masked, spans))
+                yield return issue;
+        }
+
+        internal IEnumerable<LintIssue> IssuesFrom(
+            string sql, IReadOnlyList<SqlRisk> allRisks,
+            string masked, IReadOnlyList<SqlStatementSpan> spans)
+        {
+            var risks = allRisks.Where(r => r.Kind == kind).ToList();
             if (risks.Count == 0) yield break;
 
-            var masked = SqlTextMasker.MaskLiteralsAndComments(sql);
-            var spans = SqlStatementScanner.Scan(sql, dialect).Statements;
             var used = new HashSet<int>();
-
             foreach (var risk in risks)
             {
                 var span = FindSpan(masked, spans, used, kind);
@@ -80,10 +107,11 @@ public static class RiskLintRules
         private static SqlStatementSpan? FindSpan(
             string masked, IReadOnlyList<SqlStatementSpan> spans, HashSet<int> used, SqlRiskKind kind)
         {
+            var source = masked.AsSpan();
             for (var i = 0; i < spans.Count; i++)
             {
                 if (used.Contains(i)) continue;
-                var text = masked.Substring(spans[i].Start, spans[i].Length).TrimStart();
+                var text = source.Slice(spans[i].Start, spans[i].Length).TrimStart();
                 var matches = kind switch
                 {
                     SqlRiskKind.UnsafeUpdateDelete =>
