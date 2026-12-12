@@ -1,9 +1,10 @@
+using System.Buffers;
 using System.Collections;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 
 namespace JustyBase.Core.Results;
 
@@ -87,7 +88,7 @@ public class ResultRows : IList<object?[]>, IReadOnlyList<object?[]>, IDisposabl
                     return;
                 }
                 FlushBufferLocked();
-                var lines = ReadLines(_spillPath, _spillLength).ToList();
+                var lines = ReadLineStrings(_spillPath, _spillLength);
                 if (index < 0 || index >= lines.Count) throw new ArgumentOutOfRangeException(nameof(index));
                 lines[index] = Encode(value);
                 RewriteLocked(lines);
@@ -244,14 +245,9 @@ public class ResultRows : IList<object?[]>, IReadOnlyList<object?[]>, IDisposabl
         }
 
         var result = new List<object?[]>(Math.Min(count, CheckpointEvery));
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        stream.Seek(checkpointStart, SeekOrigin.Begin);
-        using var reader = new StreamReader(stream, Encoding.UTF8);
-        long consumed = checkpointStart;
-        string? line;
-        while (consumed < length && (line = reader.ReadLine()) is not null)
+        using var reader = new SpillLineReader(path, checkpointStart);
+        while (reader.Consumed < length && reader.TryReadLine(out var line))
         {
-            consumed += Encoding.UTF8.GetByteCount(line) + 1;
             if (skip > 0) { skip--; continue; }
             result.Add(Decode(line));
             if (result.Count >= count) break;
@@ -289,31 +285,33 @@ public class ResultRows : IList<object?[]>, IReadOnlyList<object?[]>, IDisposabl
     {
         foreach (var row in memory) yield return row;
         if (path is null) yield break;
-        foreach (var line in ReadLines(path, length)) yield return Decode(line);
+        foreach (var row in EnumerateSpillRows(path, 0, length)) yield return row;
     }
 
-    private static IEnumerable<string> ReadLines(string path, long length)
+    // ReadWrite sharing: the spill writer stays open during execution, and Windows
+    // would otherwise reject a concurrent reader with IOException. Only bytes below
+    // the flushed high-water mark are read, so a partially written line is never decoded.
+    private static IEnumerable<object?[]> EnumerateSpillRows(string path, long startOffset, long length)
     {
-        // ReadWrite sharing: the spill writer stays open during execution, and
-        // Windows would otherwise reject a concurrent reader with IOException.
-        // Only bytes below the flushed high-water mark are read, so a partially
-        // written line is never decoded.
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        using var reader = new StreamReader(stream, Encoding.UTF8);
-        long consumed = 0;
-        string? line;
-        while (consumed < length && (line = reader.ReadLine()) is not null)
-        {
-            consumed += Encoding.UTF8.GetByteCount(line) + 1;
-            yield return line;
-        }
+        using var reader = new SpillLineReader(path, startOffset);
+        while (reader.Consumed < length && reader.TryReadLine(out var line))
+            yield return Decode(line);
+    }
+
+    private static List<string> ReadLineStrings(string path, long length)
+    {
+        var lines = new List<string>();
+        using var reader = new SpillLineReader(path, 0);
+        while (reader.Consumed < length && reader.TryReadLine(out var line))
+            lines.Add(Encoding.UTF8.GetString(line));
+        return lines;
     }
 
     private List<object?[]> MaterializeLocked()
     {
         if (_spillPath is null) return [.. _memory];
         FlushBufferLocked();
-        return ReadLines(_spillPath, _spillLength).Select(Decode).ToList();
+        return EnumerateSpillRows(_spillPath, 0, _spillLength).ToList();
     }
 
     private void RewriteLocked(List<string> lines)
@@ -424,24 +422,166 @@ public class ResultRows : IList<object?[]>, IReadOnlyList<object?[]>, IDisposabl
         }
     }
 
-    private static object?[] Decode(string line)
+    private static object?[] Decode(ReadOnlySpan<byte> line)
     {
-        var node = JsonNode.Parse(line) as JsonArray ?? throw new InvalidDataException("Corrupt spill row.");
-        var row = new object?[node.Count];
-        for (var i = 0; i < node.Count; i++)
+        var reader = new Utf8JsonReader(line);
+        if (!reader.Read() || reader.TokenType != JsonTokenType.StartArray)
+            throw new InvalidDataException("Corrupt spill row.");
+
+        var values = new List<object?>();
+        while (reader.Read())
         {
-            row[i] = node[i] switch
+            switch (reader.TokenType)
             {
-                null => null,
-                JsonValue v when v.TryGetValue<bool>(out var b) => b,
-                JsonValue v when v.TryGetValue<long>(out var l) => l,
-                JsonValue v when v.TryGetValue<double>(out var d) => d,
-                JsonValue v when v.TryGetValue<string>(out var s) => s,
-                JsonValue v => v.ToJsonString(),
-                var other => other.ToJsonString(),
-            };
+                case JsonTokenType.EndArray:
+                    return values.ToArray();
+                case JsonTokenType.Null:
+                    values.Add(null);
+                    break;
+                case JsonTokenType.True:
+                case JsonTokenType.False:
+                    values.Add(reader.GetBoolean());
+                    break;
+                case JsonTokenType.String:
+                    values.Add(reader.GetString());
+                    break;
+                case JsonTokenType.Number:
+                    if (reader.TryGetInt64(out var l))
+                        values.Add(l);
+                    else if (reader.TryGetDouble(out var d))
+                        values.Add(d);
+                    else
+                        values.Add(Encoding.UTF8.GetString(reader.ValueSpan));
+                    break;
+                default:
+                    // Nested containers never occur in our own encoding (scalars only);
+                    // keep the raw slice as the fallback value, mirroring the old DOM decode.
+                    int start = (int)reader.BytesConsumed - reader.ValueSpan.Length - 1;
+                    if (start < 0) start = 0;
+                    int depth = 1;
+                    while (depth > 0 && reader.Read())
+                    {
+                        if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray) depth++;
+                        else if (reader.TokenType is JsonTokenType.EndObject or JsonTokenType.EndArray) depth--;
+                    }
+                    int rawLength = (int)reader.BytesConsumed - start;
+                    values.Add(Encoding.UTF8.GetString(line.Slice(start, Math.Min(rawLength, line.Length - start))));
+                    break;
+            }
         }
-        return row;
+        throw new InvalidDataException("Corrupt spill row.");
+    }
+
+    /// <summary>
+    /// Buffered byte-level line reader over the spill file: newline scanning via
+    /// span IndexOf over the raw buffer (no per-line string allocations, no UTF-8
+    /// re-measurement). The returned span is valid until the next
+    /// <see cref="TryReadLine"/> call.
+    /// </summary>
+    private sealed class SpillLineReader : IDisposable
+    {
+        private const int BufferSize = 81920;
+
+        private readonly FileStream _stream;
+        private readonly byte[] _buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
+        private readonly List<byte> _scratch = [];
+        private int _pos;
+        private int _len;
+        private bool _eof;
+        private bool _disposed;
+
+        public SpillLineReader(string path, long startOffset)
+        {
+            // ReadWrite sharing: the spill writer stays open during execution.
+            _stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, bufferSize: BufferSize);
+            if (startOffset > 0)
+                _stream.Seek(startOffset, SeekOrigin.Begin);
+            Consumed = startOffset;
+        }
+
+        /// <summary>Absolute offset of the next unread byte (start offset + bytes consumed).</summary>
+        public long Consumed { get; private set; }
+
+        public bool TryReadLine(out ReadOnlySpan<byte> line)
+        {
+            _scratch.Clear();
+            var any = false;
+            while (true)
+            {
+                if (_pos >= _len && !Fill())
+                {
+                    if (!any)
+                    {
+                        line = default;
+                        return false;
+                    }
+                    break;
+                }
+
+                var segment = _buffer.AsSpan(_pos, _len - _pos);
+                int newline = segment.IndexOf((byte)'\n');
+                if (newline < 0)
+                {
+                    _scratch.AddRange(_buffer[_pos.._len]);
+                    Consumed += _len - _pos;
+                    any = true;
+                    _pos = 0;
+                    _len = 0;
+                    if (_eof)
+                        break;
+                    continue;
+                }
+
+                Consumed += newline + 1;
+                if (_scratch.Count == 0)
+                {
+                    int length = newline;
+                    if (length > 0 && _buffer[_pos + length - 1] == (byte)'\r')
+                        length--;
+                    line = _buffer.AsSpan(_pos, length);
+                    _pos += newline + 1;
+                    return true;
+                }
+
+                _scratch.AddRange(_buffer[_pos..(_pos + newline)]);
+                _pos += newline + 1;
+                break;
+            }
+
+            var scratchSpan = CollectionsMarshal.AsSpan(_scratch);
+            if (scratchSpan.Length > 0 && scratchSpan[^1] == (byte)'\r')
+                scratchSpan = scratchSpan[..^1];
+            line = scratchSpan;
+            return true;
+        }
+
+        private bool Fill()
+        {
+            if (_eof)
+                return false;
+            if (_pos > 0)
+            {
+                _buffer.AsSpan(_pos, _len - _pos).CopyTo(_buffer.AsSpan(0));
+                _len -= _pos;
+                _pos = 0;
+            }
+            int read = _stream.Read(_buffer, _len, _buffer.Length - _len);
+            if (read == 0)
+            {
+                _eof = true;
+                return false;
+            }
+            _len += read;
+            return true;
+        }
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _stream.Dispose();
+            ArrayPool<byte>.Shared.Return(_buffer);
+        }
     }
 
     private static long Estimate(object?[] row)
