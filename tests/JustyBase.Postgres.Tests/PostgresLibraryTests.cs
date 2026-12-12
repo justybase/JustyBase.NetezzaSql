@@ -2,6 +2,7 @@
 using System.Collections;
 using System.Data;
 using System.Data.Common;
+using JustyBase.Core.Database;
 using JustyBase.Postgres.Catalog;
 using JustyBase.Postgres.Ddl;
 using JustyBase.Postgres.Diagnostics;
@@ -82,6 +83,29 @@ public sealed class PostgresLibraryTests
         Assert.Contains("pg_get_functiondef", PostgresCatalogSql.ProceduresSql());
         Assert.Contains("pg_stat_activity", PostgresCatalogSql.MonitorSessionsSql);
         Assert.Contains("O''Brien", PostgresCatalogSql.IndexesSql("public", "O'Brien"));
+    }
+
+    [Fact]
+    public void EngineSnapshotConverter_MapsNeutralModel()
+    {
+        var snapshot = new PostgresSchemaSnapshot(
+        [
+            new PostgresSchemaTable("t1", "public", "app", PostgresObjectKind.Table,
+                Columns: [new PostgresSchemaColumn("id", "integer", Nullable: false, DefaultValue: "0")]),
+            new PostgresSchemaTable("v1", "public", "app", PostgresObjectKind.MaterializedView, IsView: true),
+            new PostgresSchemaTable("do_it", "public", "app", PostgresObjectKind.Procedure, Signature: "do_it(integer)"),
+        ], Version: 7);
+
+        var neutral = snapshot.ToEngineSnapshot();
+
+        Assert.Equal(7, neutral.Version);
+        var table = Assert.Single(neutral.Tables, t => t.Name == "t1");
+        Assert.Equal(EngineObjectKind.Table, table.Kind);
+        Assert.Equal("public", table.Schema);
+        Assert.Equal("integer", table.Columns![0].DataType);
+        Assert.Equal("0", table.Columns[0].DefaultValue);
+        Assert.Contains(neutral.Tables, t => t.Kind == EngineObjectKind.MaterializedView && t.IsView);
+        Assert.Contains(neutral.Tables, t => t.Kind == EngineObjectKind.Procedure && t.Signature == "do_it(integer)");
     }
 
     [Fact]

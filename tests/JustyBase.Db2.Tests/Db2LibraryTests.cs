@@ -2,6 +2,7 @@
 using System.Collections;
 using System.Data;
 using System.Data.Common;
+using JustyBase.Core.Database;
 using JustyBase.Db2.Catalog;
 using JustyBase.Db2.Ddl;
 using JustyBase.Db2.Models;
@@ -27,6 +28,26 @@ public sealed class Db2LibraryTests
         Assert.Equal("T1", Db2DdlGenerator.QuoteNameIfNeeded("T1"));
         Assert.Equal("\"t1\"", Db2DdlGenerator.QuoteNameIfNeeded("t1"));
         Assert.Equal("\"A B\"", Db2DdlGenerator.QuoteNameIfNeeded("A B"));
+    }
+
+    [Fact]
+    public void EngineSnapshotConverter_MapsNeutralModel()
+    {
+        var snapshot = new Db2SchemaSnapshot(
+        [
+            new Db2SchemaTable("T1", "APP", "TESTDB", Db2ObjectKind.Table,
+                Columns: [new Db2SchemaColumn("ID", "INTEGER", Nullable: false)]),
+            new Db2SchemaTable("AL1", "APP", "TESTDB", Db2ObjectKind.Alias),
+        ], Version: 4);
+
+        var neutral = snapshot.ToEngineSnapshot();
+
+        Assert.Equal(4, neutral.Version);
+        var table = Assert.Single(neutral.Tables, t => t.Name == "T1");
+        Assert.Equal(EngineObjectKind.Table, table.Kind);
+        Assert.Equal("APP", table.Schema);
+        Assert.Equal("INTEGER", table.Columns![0].DataType);
+        Assert.Contains(neutral.Tables, t => t.Kind == EngineObjectKind.Synonym && t.Name == "AL1");
     }
 
     [Fact]
