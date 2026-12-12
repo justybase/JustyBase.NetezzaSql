@@ -35,6 +35,7 @@ public sealed class BatchInsertEngine(int batchSize = 1000) : IImportEngine
         string baseSql = BuildInsertStatement(targetTableName, columns, BatchSize);
         long inserted = 0;
         using var cmd = connection.CreateCommand();
+        cmd.CommandText = baseSql;
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();

@@ -12,7 +12,7 @@ public static class NetezzaImportSql
         if (columnDefinitions.Count == 0 || columnDefinitions.Any(string.IsNullOrWhiteSpace))
             throw new ArgumentException("At least one column definition is required.", nameof(columnDefinitions));
 
-        return $"CREATE TABLE {NetezzaNameHelper.QuoteNameIfNeeded(tableName)} ({string.Join(",", columnDefinitions)}){Environment.NewLine}DISTRIBUTE ON RANDOM;{Environment.NewLine}{Environment.NewLine}";
+        return $"CREATE TABLE {NetezzaNameHelper.QuoteQualifiedNameIfNeeded(tableName)} ({string.Join(",", columnDefinitions)}){Environment.NewLine}DISTRIBUTE ON RANDOM;{Environment.NewLine}{Environment.NewLine}";
     }
 
     public static string InsertFromExternalPipe(string tableName, string pipeName, IReadOnlyList<string> columns)
@@ -23,7 +23,7 @@ public static class NetezzaImportSql
         if (columns.Count == 0 || columns.Any(string.IsNullOrWhiteSpace))
             throw new ArgumentException("At least one column is required.", nameof(columns));
 
-        return $"INSERT INTO {NetezzaNameHelper.QuoteNameIfNeeded(tableName)} SELECT * FROM EXTERNAL '\\\\.\\pipe\\{NetezzaNameHelper.EscapeLiteral(pipeName)}' ({string.Join(',', columns)}) ";
+        return $"INSERT INTO {NetezzaNameHelper.QuoteQualifiedNameIfNeeded(tableName)} SELECT * FROM EXTERNAL '\\\\.\\pipe\\{NetezzaNameHelper.EscapeLiteral(pipeName)}' ({string.Join(',', columns)}) ";
     }
 
     /// <summary>
@@ -50,14 +50,14 @@ public static class NetezzaImportSql
         // Pipe column definitions ("name TYPE") are left verbatim: they come from the
         // scanned source and carry type information, so quoting would need name/type
         // splitting that the EXTERNAL parser may not accept.
-        return $"INSERT INTO {NetezzaNameHelper.QuoteNameIfNeeded(tableName)} ({string.Join(',', targetColumns.Select(NetezzaNameHelper.QuoteNameIfNeeded))}) " +
+        return $"INSERT INTO {NetezzaNameHelper.QuoteQualifiedNameIfNeeded(tableName)} ({string.Join(',', targetColumns.Select(NetezzaNameHelper.QuoteNameIfNeeded))}) " +
                $"SELECT * FROM EXTERNAL '\\\\.\\pipe\\{NetezzaNameHelper.EscapeLiteral(pipeName)}' ({string.Join(',', pipeColumnDefinitions)}) ";
     }
 
     public static string InsertSameAsFromExternalPipe(string tableName, string pipeName)
     {        ArgumentException.ThrowIfNullOrWhiteSpace(tableName);
         ArgumentException.ThrowIfNullOrWhiteSpace(pipeName);
-        string cleanTable = NetezzaNameHelper.QuoteNameIfNeeded(tableName);
+        string cleanTable = NetezzaNameHelper.QuoteQualifiedNameIfNeeded(tableName);
         return $"INSERT INTO {cleanTable} SELECT * FROM EXTERNAL '\\\\.\\pipe\\{NetezzaNameHelper.EscapeLiteral(pipeName)}' SAMEAS {cleanTable} ";
     }
 

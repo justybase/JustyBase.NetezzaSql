@@ -26,6 +26,19 @@ public static class NetezzaNameHelper
         return word;
     }
 
+    /// <summary>
+    /// Quotes a possibly qualified name (schema.table) per segment. A fully
+    /// quoted single identifier is kept verbatim. Used by the import SQL
+    /// builders, whose target may be schema-qualified.
+    /// </summary>
+    public static string QuoteQualifiedNameIfNeeded(string word)
+    {
+        if (string.IsNullOrEmpty(word) || word.StartsWith('"'))
+            return QuoteNameIfNeeded(word);
+
+        return string.Join(".", word.Split('.').Select(QuoteNameIfNeeded));
+    }
+
     public static string UnquoteName(string word)
     {
         if (string.IsNullOrEmpty(word))
