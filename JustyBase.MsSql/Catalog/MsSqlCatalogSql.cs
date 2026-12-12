@@ -84,7 +84,9 @@ public static class MsSqlCatalogSql
         JOIN sys.columns c ON c.object_id = o.object_id
         JOIN sys.types t ON t.user_type_id = c.user_type_id
         LEFT JOIN sys.index_columns ic
-               ON ic.object_id = o.object_id AND ic.column_id = c.column_id AND ic.is_primary_key_column = 1
+               ON ic.object_id = o.object_id AND ic.column_id = c.column_id
+        LEFT JOIN sys.indexes ixi
+               ON ixi.object_id = ic.object_id AND ixi.index_id = ic.index_id AND ixi.is_primary_key = 1
         LEFT JOIN sys.identity_columns idc
                ON idc.object_id = o.object_id AND idc.column_id = c.column_id
         OUTER APPLY (

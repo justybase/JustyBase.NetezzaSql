@@ -157,12 +157,12 @@ public sealed class MsSqlLibraryTests
         private static IReadOnlyList<object?[]> RowsFor(string sql) => sql switch
         {
             { } s when s.Contains("sys.databases") => [["appdb"], ["master"]],
-            { } s when s.Contains("sys.indexes") => [["dbo", "T1", "PK_T1", "NONCLUSTERED"]],
             { } s when s.Contains("sys.columns") =>
             [
                 ["dbo", "T1", "Id", "INT", false, true, true, 1L, 1L, null],
                 ["dbo", "T1", "Name", "NVARCHAR(50)", true, false, false, 1L, 1L, null],
             ],
+            { } s when s.Contains("sys.indexes") => [["dbo", "T1", "PK_T1", "NONCLUSTERED"]],
             { } s when s.Contains("sys.objects") =>
             [
                 ["dbo", "T1", "U", null],

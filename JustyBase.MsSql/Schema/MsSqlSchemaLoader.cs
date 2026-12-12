@@ -182,7 +182,8 @@ public static class MsSqlSchemaLoader
         IdentityIncrement: ReadInt64(reader, 8) ?? 1,
         DefaultValue: ReadStringOrNull(reader, 9));
 
-    private static MsSqlObjectKind MapKind(string type) => type switch
+    // sys.objects.type is char(2): single-letter codes arrive padded ("U ").
+    private static MsSqlObjectKind MapKind(string type) => type.Trim() switch
     {
         "U" => MsSqlObjectKind.Table,
         "V" => MsSqlObjectKind.View,
