@@ -33,6 +33,7 @@
     <Compile Remove="JustyBase.NetezzaDdl\**\*.cs" />
     <Compile Remove="JustyBase.Sqlite\**\*.cs" />
     <Compile Remove="JustyBase.MsSql\**\*.cs" />
+    <Compile Remove="JustyBase.Access\**\*.cs" />
     <Compile Remove="JustyBase.Core\**\*.cs" />
     <Compile Remove="JustyBase.ImportExport\**\*.cs" />
     <Compile Remove="JustyBase.Parquet\**\*.cs" />
