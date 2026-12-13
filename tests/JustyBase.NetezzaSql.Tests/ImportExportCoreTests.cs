@@ -20,6 +20,22 @@ public sealed class ImportExportCoreTests
     }
 
     [Fact]
+    public void PipeNumericFormat_float_double_use_shortest_roundtrip_not_binary_expansion()
+    {
+        // Regression: the custom "0.###..." format reproduced the exact binary expansion
+        // (8.7 -> "8.699999999999999"), which NUMERIC(16,1) rejected for exceeding scale.
+        Span<char> buffer = stackalloc char[64];
+        Assert.Equal("8.7", NetezzaPipeImportExecutor.FormatNumeric(8.7, buffer));
+        Assert.Equal("0.1", NetezzaPipeImportExecutor.FormatNumeric(0.1, buffer));
+        Assert.Equal("8.7", NetezzaPipeImportExecutor.FormatNumeric(8.7f, buffer));
+        Assert.Equal("0.0000001", NetezzaPipeImportExecutor.FormatNumeric(0.0000001, buffer));
+        Assert.Equal("-0.00000015", NetezzaPipeImportExecutor.FormatNumeric(-1.5e-7, buffer));
+        Assert.Equal("100000000000000000000", NetezzaPipeImportExecutor.FormatNumeric(1e20, buffer));
+        Assert.Equal("0", NetezzaPipeImportExecutor.FormatNumeric(0.0, buffer));
+        Assert.Equal("-2.5", NetezzaPipeImportExecutor.FormatNumeric(-2.5, buffer));
+    }
+
+    [Fact]
     public void PipeDateTimeFormat_midnight_emits_date_only()
     {
         Span<char> buffer = stackalloc char[64];

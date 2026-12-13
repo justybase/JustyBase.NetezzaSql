@@ -303,19 +303,121 @@ public static class NetezzaPipeImportExecutor
     /// <summary>
     /// Formats a numeric value without forced decimals or exponent notation. A fixed F6
     /// format exceeded the scale of NUMERIC(p,s) columns inferred by the shared type
-    /// chooser (e.g. NUMERIC(16,2) rejects "10.500000").
+    /// chooser (e.g. NUMERIC(16,2) rejects "10.500000"). Float/double go through the
+    /// shortest round-trip form ("R"): the custom "0.###..." format reproduces the exact
+    /// binary expansion instead (8.7 -> "8.699999999999999"), which NUMERIC(p,s) columns
+    /// reject for exceeding their scale. Exponent forms from "R" are expanded back to
+    /// fixed-point notation within the caller's buffer (oversize falls back to the
+    /// custom format).
     /// </summary>
     internal static string FormatNumeric(float value, Span<char> buffer)
-        => FormatNumericCore(value.TryFormat(buffer, out int written, "0.###############################", NumberWithDot), buffer, written);
+    {
+        if (value.TryFormat(buffer, out int written, "R", NumberWithDot)
+            && ExpandExponentAndTrim(buffer, written) is { } expanded)
+        {
+            return expanded;
+        }
+
+        return FormatNumericCore(value.TryFormat(buffer, out written, "0.###############################", NumberWithDot), buffer, written);
+    }
 
     internal static string FormatNumeric(double value, Span<char> buffer)
-        => FormatNumericCore(value.TryFormat(buffer, out int written, "0.###############################", NumberWithDot), buffer, written);
+    {
+        if (value.TryFormat(buffer, out int written, "R", NumberWithDot)
+            && ExpandExponentAndTrim(buffer, written) is { } expanded)
+        {
+            return expanded;
+        }
+
+        return FormatNumericCore(value.TryFormat(buffer, out written, "0.###############################", NumberWithDot), buffer, written);
+    }
 
     internal static string FormatNumeric(decimal value, Span<char> buffer)
         => FormatNumericCore(value.TryFormat(buffer, out int written, "0.###############################", NumberWithDot), buffer, written);
 
     private static string FormatNumericCore(bool ok, Span<char> buffer, int written)
         => ok ? buffer[..written].ToString() : string.Empty;
+
+    /// <summary>
+    /// Trims trailing fractional zeros in a round-trip representation and expands exponent
+    /// notation to fixed-point. Returns null when the result does not fit the buffer
+    /// (callers fall back to the custom fixed format).
+    /// </summary>
+    private static string? ExpandExponentAndTrim(Span<char> buffer, int written)
+    {
+        var text = buffer[..written];
+        int eIndex = text.IndexOf('E');
+        if (eIndex < 0)
+        {
+            int end = written;
+            int dot = text.IndexOf('.');
+            if (dot >= 0)
+            {
+                while (end > dot + 1 && buffer[end - 1] == '0')
+                {
+                    end--;
+                }
+
+                if (end == dot + 1)
+                {
+                    end = dot;
+                }
+            }
+
+            return buffer[..end].ToString();
+        }
+
+        if (!int.TryParse(text[(eIndex + 1)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out int exponent))
+        {
+            return null;
+        }
+
+        bool negative = text[0] == '-';
+        var mantissa = text[(negative ? 1 : 0)..eIndex];
+        int dotPos = mantissa.IndexOf('.');
+        int intDigits = dotPos < 0 ? mantissa.Length : dotPos;
+        string digits = dotPos < 0
+            ? mantissa.ToString()
+            : mantissa[..dotPos].ToString() + mantissa[(dotPos + 1)..].ToString();
+
+        long point = (long)intDigits + exponent;
+        if (point < -60 || point > 80)
+        {
+            return null;
+        }
+
+        string body;
+        if (point <= 0)
+        {
+            body = "0." + new string('0', (int)-point) + digits;
+        }
+        else if (point >= digits.Length)
+        {
+            body = digits + new string('0', (int)(point - digits.Length));
+        }
+        else
+        {
+            body = digits[..(int)point] + "." + digits[(int)point..];
+        }
+
+        if (body.Contains('.'))
+        {
+            body = body.TrimEnd('0');
+            if (body.EndsWith('.'))
+            {
+                body = body[..^1];
+            }
+        }
+
+        string result = negative ? "-" + body : body;
+        if (result.Length > buffer.Length)
+        {
+            return null;
+        }
+
+        result.AsSpan().CopyTo(buffer);
+        return buffer[..result.Length].ToString();
+    }
 
     /// <summary>
     /// Legacy value-based formatter used when the per-column kind is unknown: midnight values carry
