@@ -1,64 +1,68 @@
 namespace JustyBase.Core.History;
 
+/// <summary>
+/// One executed-SQL history row (host-neutral superset of both hosts' legacy shapes:
+/// desktop SQLite columns and Avalonia framed-file + sidecar fields).
+/// </summary>
+/// <param name="Id">Stable identity (upsert key); migrators derive it deterministically from the legacy key.</param>
+/// <param name="CreatedAt">Execution timestamp.</param>
+/// <param name="Sql">Executed SQL text.</param>
+/// <param name="ConnectionName">Saved connection/display name.</param>
+/// <param name="DatabaseName">Database the statement ran against.</param>
+/// <param name="IsFavorite">User-starred entry (exempt from pruning).</param>
+/// <param name="ConnectionId">Host profile id (desktop); null where the host tracks names only.</param>
+/// <param name="Server">Server/host label (desktop); null where the host tracks names only.</param>
+/// <param name="DurationMs">Execution duration when measured.</param>
+/// <param name="Status">Run outcome text (<see cref="HistoryRunStatusValues"/>); null when unknown.</param>
+/// <param name="ErrorMessage">Failure message for failed runs.</param>
 public sealed record HistoryEntry(
     Guid Id,
     DateTimeOffset CreatedAt,
     string Sql,
     string? ConnectionName = null,
     string? DatabaseName = null,
-    bool IsFavorite = false);
+    bool IsFavorite = false,
+    string? ConnectionId = null,
+    string? Server = null,
+    long? DurationMs = null,
+    string? Status = null,
+    string? ErrorMessage = null);
 
+/// <summary>Host-neutral run-outcome strings stored in <see cref="HistoryEntry.Status"/>.</summary>
+public static class HistoryRunStatusValues
+{
+    public const string Success = "success";
+    public const string Failed = "failed";
+    public const string Cancelled = "cancelled";
+}
+
+/// <summary>
+/// In-memory history facade over <see cref="InMemoryHistoryStore"/> (scaffold surface:
+/// newest-first entries, SQL-text search, favorite-exempt pruning at <paramref name="maxEntries"/>).
+/// Persisted hosts use <see cref="JsonLinesHistoryStore"/> through <see cref="IHistoryStore"/> instead.
+/// </summary>
 public sealed class HistoryService(int maxEntries = 1000)
 {
-    private readonly List<HistoryEntry> _entries = [];
-    private readonly object _sync = new();
+    private readonly InMemoryHistoryStore _store = new(Math.Max(1, maxEntries));
 
-    public IReadOnlyList<HistoryEntry> Entries
-    {
-        get { lock (_sync) return _entries.ToArray(); }
-    }
+    /// <summary>Newest first, as historically exposed.</summary>
+    public IReadOnlyList<HistoryEntry> Entries => _store.Entries.Reverse().ToArray();
 
     public HistoryEntry Add(string sql, string? connectionName = null, string? databaseName = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sql);
         var entry = new HistoryEntry(Guid.NewGuid(), DateTimeOffset.UtcNow, sql, connectionName, databaseName);
-        lock (_sync)
-        {
-            _entries.Insert(0, entry);
-            Prune();
-        }
-        return entry;
+        return _store.Add(entry);
     }
 
-    public void SetFavorite(Guid id, bool favorite)
-    {
-        lock (_sync)
-        {
-            int index = _entries.FindIndex(entry => entry.Id == id);
-            if (index >= 0)
-                _entries[index] = _entries[index] with { IsFavorite = favorite };
-        }
-    }
+    public void SetFavorite(Guid id, bool favorite) => _store.SetFavorite(id, favorite);
 
     public IReadOnlyList<HistoryEntry> Search(string? text)
     {
-        lock (_sync)
-        {
-            if (string.IsNullOrWhiteSpace(text))
-                return _entries.ToArray();
-            return _entries.Where(entry => entry.Sql.Contains(text, StringComparison.OrdinalIgnoreCase)).ToArray();
-        }
-    }
-
-    private void Prune()
-    {
-        while (_entries.Count > Math.Max(1, maxEntries))
-        {
-            int index = _entries.FindLastIndex(entry => !entry.IsFavorite);
-            if (index < 0)
-                break;
-            _entries.RemoveAt(index);
-        }
+        var entries = Entries;
+        if (string.IsNullOrWhiteSpace(text))
+            return entries;
+        return entries.Where(entry => entry.Sql.Contains(text, StringComparison.OrdinalIgnoreCase)).ToArray();
     }
 }
 
