@@ -142,6 +142,48 @@ public static class NetezzaSystemSql
     public static string GetUserSessions(string database)
         => $"SELECT s.id AS \"Session ID\", s.pid AS \"PID\", s.username AS \"Login\", s.dbname AS \"Database\", s.status AS \"Status\", s.type AS \"Type\", s.conntime AS \"Connected\", s.priority AS \"Priority\", s.CID AS \"CID\", s.ipaddr AS \"Host\", s.command AS \"Command\", h.QH_PLANID AS \"Plan ID\", h.QH_TSUBMIT AS \"Submitted\", h.QH_TSTART AS \"Started\", h.QH_TEND AS \"Finished\", h.QH_ESTCOST AS \"Est. cost\", h.QH_ESTDISK AS \"Est. disk\", h.QH_ESTMEM AS \"Est. mem.\", h.QH_SNIPPETS AS \"Snippets\", h.QH_SNPTSDONE AS \"Snippets done\", h.QH_RESROWS AS \"Res. rows\", h.QH_RESBYTES AS \"Res. bytes\" FROM _V_SESSION s LEFT JOIN (SELECT h.QH_SESSIONID AS SESSION_ID, max(h.QH_PLANID) AS PLAN_ID FROM _V_QRYHIST h WHERE h.QH_SESSIONID IN (SELECT ID FROM _V_SESSION) GROUP BY h.QH_SESSIONID) p ON p.SESSION_ID = s.ID LEFT JOIN _V_QRYHIST h ON h.QH_SESSIONID = s.ID AND h.QH_PLANID = p.PLAN_ID WHERE s.dbname = '{NetezzaSqlIdentifier.Literal(NetezzaSqlIdentifier.Database(database))}'";
 
+    /// <summary>
+    /// Session monitor rows (_V_SESSION) for host session grids. When
+    /// <paramref name="database"/> is given, rows are filtered to that database
+    /// (compared as a literal, so callers pass the catalog spelling).
+    /// Column order: ID, PID, USERNAME, DBNAME, TYPE, CONNTIME, STATUS,
+    /// COMMAND (200 chars), PRIORITY, CID, IPADDR, CLIENT_OS_USERNAME.
+    /// </summary>
+    public static string GetMonitorSessionsSql(string? database)
+    {
+        var where = string.IsNullOrWhiteSpace(database)
+            ? ""
+            : $"WHERE DBNAME = '{NetezzaSqlIdentifier.Literal(database)}' ";
+        return $"""
+            SELECT ID, PID, USERNAME, DBNAME, TYPE, CONNTIME, STATUS,
+                   SUBSTR(COMMAND, 1, 200) AS COMMAND, PRIORITY, CID, IPADDR, CLIENT_OS_USERNAME
+            FROM _V_SESSION {where}ORDER BY CONNTIME DESC
+            """;
+    }
+
+    /// <summary>
+    /// Running/recent query monitor rows (_V_QRYSTAT joined to _V_SESSION) for host
+    /// query grids, newest first, capped at 1000 rows. When
+    /// <paramref name="database"/> is given, rows are filtered to that database.
+    /// Column order: QS_SESSIONID, QS_PLANID, QS_CLIENTID, QS_CLIIPADDR,
+    /// QS_SQL (300 chars), QS_STATE, QS_TSUBMIT, QS_TSTART, QS_PRIORITY,
+    /// QS_PRITXT, QS_ESTCOST, QS_ESTDISK, QS_ESTMEM, QS_RESROWS, QS_RESBYTES, USERNAME.
+    /// </summary>
+    public static string GetMonitorQueriesSql(string? database)
+    {
+        var where = string.IsNullOrWhiteSpace(database)
+            ? ""
+            : $"WHERE S.DBNAME = '{NetezzaSqlIdentifier.Literal(database)}' ";
+        return $"""
+            SELECT Q.QS_SESSIONID, Q.QS_PLANID, Q.QS_CLIENTID, Q.QS_CLIIPADDR,
+                   SUBSTR(Q.QS_SQL, 1, 300) AS QS_SQL, Q.QS_STATE, Q.QS_TSUBMIT, Q.QS_TSTART,
+                   Q.QS_PRIORITY, Q.QS_PRITXT, Q.QS_ESTCOST, Q.QS_ESTDISK, Q.QS_ESTMEM,
+                   Q.QS_RESROWS, Q.QS_RESBYTES, S.USERNAME
+            FROM _V_QRYSTAT Q LEFT JOIN _V_SESSION S ON Q.QS_SESSIONID = S.ID
+            {where}ORDER BY Q.QS_TSTART DESC LIMIT 1000
+            """;
+    }
+
     /// <summary>Lightweight session monitor snapshot (current sessions + latest qrystat SQL preview).</summary>
     public const string SessionMonitorSnapshotSql = """
         SELECT

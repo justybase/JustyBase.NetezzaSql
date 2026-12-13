@@ -81,9 +81,9 @@ public sealed class SqlStatementAbortedException(string message) : Exception(mes
 
 /// <summary>
 /// Shared batching/error/cancellation lifecycle. Hosts only translate events
-/// into their grid and log presenters.
-/// Status: production in the desktop host via <see cref="RunStreamingAsync"/>;
-/// Avalonia still uses its local execution stack.
+/// into their grid and log presenters. Both hosts execute through this runner
+/// (desktop via <see cref="RunStreamingAsync"/>; Avalonia interactive statements
+/// through the same streaming pipeline with a session interceptor/backend).
 /// See docs/shared-core-status.md.
 /// </summary>
 public sealed class SqlExecutionRunner(

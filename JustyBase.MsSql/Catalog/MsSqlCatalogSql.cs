@@ -149,6 +149,49 @@ public static class MsSqlCatalogSql
             """;
     }
 
+    /// <summary>
+    /// Session monitor rows (sys.dm_exec_sessions joined to dm_exec_connections,
+    /// user sessions only) for host session grids. Column order: session_id,
+    /// host_process_id, login_name, program_name, login_time, status, host_name,
+    /// client_net_address, nt_user_name, db_name.
+    /// </summary>
+    public const string MonitorSessionsSql =
+        """
+        SELECT s.session_id, s.host_process_id, s.login_name, s.program_name,
+               s.login_time, s.status, s.host_name, c.client_net_address, s.nt_user_name,
+               DB_NAME(s.database_id) AS db_name
+        FROM sys.dm_exec_sessions s
+        JOIN sys.dm_exec_connections c ON c.session_id = s.session_id
+        WHERE s.session_id > 50
+        ORDER BY s.login_time DESC
+        """;
+
+    /// <summary>
+    /// Running-request monitor rows (sys.dm_exec_requests with session/connection
+    /// and SQL text, user sessions only) for host query grids. Column order:
+    /// session_id, client_net_address, login_name, sql_text (300 chars),
+    /// req_status, start_time, wait_type, wait_time.
+    /// </summary>
+    public const string MonitorQueriesSql =
+        """
+        SELECT r.session_id, c.client_net_address, s.login_name,
+               SUBSTRING(t.text, 1, 300) AS sql_text,
+               r.status AS req_status, r.start_time, r.wait_type, r.wait_time
+        FROM sys.dm_exec_requests r
+        JOIN sys.dm_exec_sessions s ON s.session_id = r.session_id
+        JOIN sys.dm_exec_connections c ON c.session_id = s.session_id
+        CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) t
+        WHERE r.session_id > 50
+        ORDER BY r.start_time
+        """;
+
+    /// <summary>Terminates a SQL Server session (KILL).</summary>
+    public static string KillSessionSql(int sessionId)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sessionId);
+        return $"KILL {sessionId}";
+    }
+
     /// <summary>Escape a single-quoted literal value (without adding the quotes).</summary>
     public static string EscapeLiteral(string value) =>
         value.Replace("'", "''", StringComparison.Ordinal);
