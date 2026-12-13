@@ -16,6 +16,7 @@ The solution ships ten NuGet libraries:
 | `JustyBase.Parquet` | Internal source-only project bundled into the `JustyBase.ImportExport` package; not published separately. |
 | `JustyBase.Ai.Contracts` | Dependency-free contracts shared by AI and no-AI hosts: git commit-message port, UI dispatcher port, and the SQL-execution error store. No AI SDK or runtime dependencies. |
 | `JustyBase.Mcp` | Read-only MCP (Model Context Protocol) server tools over a host's saved connections: schema browsing, guarded read-only queries, EXPLAIN and SQL analysis for external AI agents. |
+| `JustyBase.DriverIpc` | Out-of-process driver hosting for NativeAOT hosts: framed JSON IPC protocol (stdio/TCP), `RemoteDbConnection` ADO.NET client, driver-host runner, and on-demand extension packaging — heavy drivers ship as separate sidecar executables (`justybase-driver-host-*`) instead of being linked into the host. Sidecars: `JustyBase.MySql.DriverHost`, `JustyBase.DuckDb.DriverHost`. |
 | `JustyBase.Ai.Embedded` | Embedded llama.cpp (`llama-server`) GGUF model management for FIM inline completion (and local git commit messages). |
 
 ## Status

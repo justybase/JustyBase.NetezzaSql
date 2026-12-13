@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PackageId>JustyBase.DriverIpc</PackageId>
+    <RootNamespace>JustyBase.DriverIpc</RootNamespace>
+    <AssemblyName>JustyBase.DriverIpc</AssemblyName>
+    <PackageDescription>Out-of-process database driver hosting for NativeAOT hosts: a length-framed JSON protocol over stdio/TCP, a RemoteDbConnection client implementing ADO.NET over IPC, the matching driver-host runner, and on-demand driver extension packaging. Heavy or native drivers ship as separate AOT sidecar executables instead of being linked into the host.</PackageDescription>
+    <PackageTags>driver-host;ipc;ado-net;out-of-process;nativeaot;plugins;extensions</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

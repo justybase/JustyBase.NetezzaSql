@@ -59,6 +59,7 @@ jobs:
           dotnet pack JustyBase.Ai.Contracts/JustyBase.Ai.Contracts.csproj --no-build --configuration Release --output artifacts/packages
           dotnet pack JustyBase.Ai.Embedded/JustyBase.Ai.Embedded.csproj --no-build --configuration Release --output artifacts/packages
           dotnet pack JustyBase.Mcp/JustyBase.Mcp.csproj --no-build --configuration Release --output artifacts/packages
+          dotnet pack JustyBase.DriverIpc/JustyBase.DriverIpc.csproj --no-build --configuration Release --output artifacts/packages
 
       - name: Build a package-only consumer
         shell: pwsh
@@ -109,3 +110,17 @@ jobs:
           $exe = if ($IsWindows) { './artifacts/aot/mcp-probe/JustyBase.Mcp.AotProbe.exe' } else { './artifacts/aot/mcp-probe/JustyBase.Mcp.AotProbe' }
           & $exe
           if ($LASTEXITCODE -ne 0) { throw "MCP AOT probe failed with code $LASTEXITCODE." }
+
+      - name: Publish driver host sidecars (AOT)
+        run: |
+          dotnet publish JustyBase.MySql.DriverHost/JustyBase.MySql.DriverHost.csproj -c Release -r ${{ matrix.rid }} -o artifacts/aot/mysql-host
+          dotnet publish JustyBase.DuckDb.DriverHost/JustyBase.DuckDb.DriverHost.csproj -c Release -r ${{ matrix.rid }} -o artifacts/aot/duckdb-host
+
+      - name: Smoke driver hosts (EOF exit)
+        shell: pwsh
+        run: |
+          $suffix = if ($IsWindows) { '.exe' } else { '' }
+          foreach ($hostExe in @("./artifacts/aot/mysql-host/justybase-driver-host-mysql$suffix", "./artifacts/aot/duckdb-host/justybase-driver-host-duckdb$suffix")) {
+            '' | & $hostExe
+            if ($LASTEXITCODE -ne 0) { throw "Driver host $hostExe failed with code $LASTEXITCODE." }
+          }

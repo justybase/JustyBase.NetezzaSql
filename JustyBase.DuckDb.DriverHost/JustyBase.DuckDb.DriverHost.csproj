@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PublishAot>true</PublishAot>
+    <IsAotCompatible>true</IsAotCompatible>
+    <!-- DuckDB.NET.Data emits IL2104/IL3053 trim warnings (same set the desktop
+         host tolerates with TreatWarningsAsErrors=false); the paths used here
+         (open/execute/read) are covered by loopback tests. -->
+    <NoWarn>$(NoWarn);IL2104;IL3053</NoWarn>
+    <AssemblyName>justybase-driver-host-duckdb</AssemblyName>
+    <RootNamespace>JustyBase.DuckDb.DriverHost</RootNamespace>
+    <PackageId>JustyBase.DuckDb.DriverHost</PackageId>
+    <PackageDescription>DuckDB driver host sidecar (DuckDB.NET + native engine behind the JustyBase.DriverIpc protocol). Ships as a separate on-demand extension package; hosts never link the driver into their own binary.</PackageDescription>
+    <PackageTags>duckdb;driver-host;sidecar;nativeaot;justybase</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\JustyBase.DriverIpc\JustyBase.DriverIpc.csproj" />
+    <PackageReference Include="DuckDB.NET.Data.Full" />
+  </ItemGroup>
+</Project>

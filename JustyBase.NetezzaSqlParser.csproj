@@ -45,6 +45,9 @@
     <Compile Remove="JustyBase.Ai.Contracts\**\*.cs" />
     <Compile Remove="JustyBase.Ai.Embedded\**\*.cs" />
     <Compile Remove="JustyBase.Mcp\**\*.cs" />
+    <Compile Remove="JustyBase.DriverIpc\**\*.cs" />
+    <Compile Remove="JustyBase.MySql.DriverHost\**\*.cs" />
+    <Compile Remove="JustyBase.DuckDb.DriverHost\**\*.cs" />
     <Compile Remove="tests\**\*.cs" />
     <Compile Remove="samples\**\*.cs" />
     <Compile Remove="artifacts\**\*.cs" />

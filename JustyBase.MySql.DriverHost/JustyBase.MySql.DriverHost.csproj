@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PublishAot>true</PublishAot>
+    <IsAotCompatible>true</IsAotCompatible>
+    <AssemblyName>justybase-driver-host-mysql</AssemblyName>
+    <RootNamespace>JustyBase.MySql.DriverHost</RootNamespace>
+    <PackageId>JustyBase.MySql.DriverHost</PackageId>
+    <PackageDescription>MySQL driver host sidecar (MySqlConnector behind the JustyBase.DriverIpc protocol). Ships as a separate on-demand extension package; hosts never link the driver into their own binary.</PackageDescription>
+    <PackageTags>mysql;driver-host;sidecar;nativeaot;justybase</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\JustyBase.DriverIpc\JustyBase.DriverIpc.csproj" />
+    <PackageReference Include="MySqlConnector" />
+  </ItemGroup>
+</Project>

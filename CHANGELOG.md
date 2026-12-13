@@ -4,6 +4,8 @@ All notable changes to this project will be documented here.
 
 ## Unreleased
 
+- Add `JustyBase.DriverIpc`: out-of-process driver hosting for NativeAOT hosts. Heavy drivers run in separate NativeAOT sidecar executables (`justybase-driver-host-mysql`, `justybase-driver-host-duckdb`) speaking a length-framed JSON protocol over stdio (managed) or TCP (attach); hosts use `RemoteDbConnection` (full ADO.NET surface: streaming pull-based readers, parameters, transactions, cancel) over IPC, so the shared execution backend, catalog loaders and data copy work unchanged. `DatabaseExtensionCatalog`/`DatabaseExtensionService` deliver sidecar packages on demand (SHA-256 verified) under `<appData>/extensions/<engine>/`; `eng/package-driver-extensions.ps1` builds the zips. See `docs/driver-extensions.md`. Both hosts now resolve MySQL (and DuckDB) through sidecars instead of linking the drivers; loopback tests cover codec, streaming, cancel, transactions, multi-result and extension install.
+
 ## 0.9.0 - 2026-12-13
 
 - Add `JustyBase.Mcp`: read-only MCP server library for external AI agents (connections, schema browsing, guarded `execute_query`/`explain_query`, `analyze_sql`) over the shared execution backend and risk policy; stdio transport with stderr logging, NativeAOT-probed.
