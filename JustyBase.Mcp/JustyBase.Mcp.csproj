@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PackageId>JustyBase.Mcp</PackageId>
+    <RootNamespace>JustyBase.Mcp</RootNamespace>
+    <AssemblyName>JustyBase.Mcp</AssemblyName>
+    <PackageDescription>Read-only MCP (Model Context Protocol) server tools over JustyBase hosts: connection/schema browsing, guarded read-only queries and SQL analysis for external AI agents. Hosts supply connections and snapshots through IMcpHostContext.</PackageDescription>
+    <PackageTags>mcp;model-context-protocol;ai-agents;justybase;sql</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\JustyBase.Core\JustyBase.Core.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="ModelContextProtocol" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

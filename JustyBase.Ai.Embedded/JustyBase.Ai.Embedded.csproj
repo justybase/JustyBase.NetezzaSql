@@ -5,14 +5,17 @@
     <Nullable>enable</Nullable>
     <RootNamespace>JustyBase.Ai.Embedded</RootNamespace>
     <PackageId>JustyBase.Ai.Embedded</PackageId>
-    <PackageDescription>Embedded llama.cpp (llama-server) GGUF model management for FIM inline completion and AI chat.</PackageDescription>
+    <PackageDescription>Embedded llama.cpp (llama-server) GGUF model management for FIM inline completion.</PackageDescription>
     <PackageTags>ai;llama;gguf;fim;justybase</PackageTags>
     <!-- Pure managed code (HttpClient, Process, System.Text.Json source-gen). No native packages. -->
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="JustyBase.Ai.Tests" />
+    <InternalsVisibleTo Include="JustyBase.Ai.Embedded.Tests" />
     <InternalsVisibleTo Include="JustyBase.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\JustyBase.Ai.Contracts\JustyBase.Ai.Contracts.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="\" />

@@ -100,12 +100,12 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
 
-      - name: Publish AI AOT probe
-        run: dotnet publish tests/JustyBase.Ai.AotProbe/JustyBase.Ai.AotProbe.csproj -c Release -r ${{ matrix.rid }} -o artifacts/aot/ai-probe -p:CopilotSkipCliDownload=true
+      - name: Publish MCP AOT probe
+        run: dotnet publish tests/JustyBase.Mcp.AotProbe/JustyBase.Mcp.AotProbe.csproj -c Release -r ${{ matrix.rid }} -o artifacts/aot/mcp-probe
 
-      - name: Run AI AOT probe
+      - name: Run MCP AOT probe
         shell: pwsh
         run: |
-          $exe = if ($IsWindows) { './artifacts/aot/ai-probe/JustyBase.Ai.AotProbe.exe' } else { './artifacts/aot/ai-probe/JustyBase.Ai.AotProbe' }
+          $exe = if ($IsWindows) { './artifacts/aot/mcp-probe/JustyBase.Mcp.AotProbe.exe' } else { './artifacts/aot/mcp-probe/JustyBase.Mcp.AotProbe' }
           & $exe
-          if ($LASTEXITCODE -ne 0) { throw "AI AOT probe failed with code $LASTEXITCODE." }
+          if ($LASTEXITCODE -ne 0) { throw "MCP AOT probe failed with code $LASTEXITCODE." }

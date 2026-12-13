@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $sqlTestProject = Join-Path $repoRoot 'tests/JustyBase.NetezzaSql.Tests/JustyBase.NetezzaSql.Tests.csproj'
 $netezzaTestProject = Join-Path $repoRoot 'tests/JustyBase.Netezza.Tests/JustyBase.Netezza.Tests.csproj'
-$aiTestProject = Join-Path $repoRoot 'tests/JustyBase.Ai.Tests/JustyBase.Ai.Tests.csproj'
+$embeddedTestProject = Join-Path $repoRoot 'tests/JustyBase.Ai.Embedded.Tests/JustyBase.Ai.Embedded.Tests.csproj'
 $sqliteTestProject = Join-Path $repoRoot 'tests/JustyBase.Sqlite.Tests/JustyBase.Sqlite.Tests.csproj'
 $coverageRoot = Join-Path $repoRoot 'artifacts/coverage'
 New-Item -ItemType Directory -Force -Path $coverageRoot | Out-Null
@@ -20,7 +20,8 @@ $targets = @(
     @{ Name = 'core'; Line = 50; Branch = 35; TestProject = $sqlTestProject },
     @{ Name = 'importexport'; Line = 50; Branch = 35; TestProject = $sqlTestProject },
     @{ Name = 'netezza'; Line = 80; Branch = 65; TestProject = $netezzaTestProject },
-    @{ Name = 'ai'; Line = 35; Branch = 25; TestProject = $aiTestProject },
+    @{ Name = 'embedded'; Line = 35; Branch = 20; TestProject = $embeddedTestProject },
+    @{ Name = 'mcp'; Line = 75; Branch = 60; TestProject = $sqlTestProject },
     @{ Name = 'sqlite'; Line = 88; Branch = 74; TestProject = $sqliteTestProject }
 )
 
