@@ -57,8 +57,8 @@ jobs:
           dotnet pack JustyBase.Core/JustyBase.Core.csproj --no-build --configuration Release --output artifacts/packages
           dotnet pack JustyBase.ImportExport/JustyBase.ImportExport.csproj --no-build --configuration Release --output artifacts/packages
           dotnet pack JustyBase.Ai.Contracts/JustyBase.Ai.Contracts.csproj --no-build --configuration Release --output artifacts/packages
-          dotnet pack JustyBase.Ai/JustyBase.Ai.csproj --no-build --configuration Release --output artifacts/packages
           dotnet pack JustyBase.Ai.Embedded/JustyBase.Ai.Embedded.csproj --no-build --configuration Release --output artifacts/packages
+          dotnet pack JustyBase.Mcp/JustyBase.Mcp.csproj --no-build --configuration Release --output artifacts/packages
 
       - name: Build a package-only consumer
         shell: pwsh
