@@ -41,4 +41,27 @@ public sealed class SqliteErrorLocatorTests
         var (offset, length) = SqliteErrorLocator.LocateInSql("no such table: ghost", "SELECT 1");
         Assert.Equal((-1, -1), (offset, length));
     }
+
+    [Fact]
+    public void LocateInSql_AlreadyExists_FindsStandaloneWordSkippingPrefixedNames()
+    {
+        const string sql = "CREATE TABLE users_backup (id INT); CREATE TABLE users (id INT)";
+        var (offset, length) = SqliteErrorLocator.LocateInSql("table users already exists", sql);
+        Assert.Equal(sql.IndexOf("users (", StringComparison.Ordinal), offset);
+        Assert.Equal("users".Length, length);
+    }
+
+    [Fact]
+    public void LocateInSql_AlreadyExists_SkipsQualifiedReference()
+    {
+        var (offset, length) = SqliteErrorLocator.LocateInSql("table users already exists", "SELECT * FROM x.users");
+        Assert.Equal((-1, -1), (offset, length));
+    }
+
+    [Fact]
+    public void LocateInSql_UnknownMessageOrEmptyWord_ReturnsNegative()
+    {
+        Assert.Equal((-1, -1), SqliteErrorLocator.LocateInSql("database is locked", "SELECT users FROM t"));
+        Assert.Equal((-1, -1), SqliteErrorLocator.LocateInSql("near \"\": syntax error", "SELECT 1"));
+    }
 }
