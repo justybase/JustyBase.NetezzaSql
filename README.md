@@ -14,9 +14,9 @@ The solution ships ten NuGet libraries:
 | `JustyBase.Core` | Shared host-agnostic app core: risk analysis, scripting dialect, execution contracts, schema cache/catalog ports. |
 | `JustyBase.ImportExport` | Shared Netezza import engines and tabular export writers used by Avalonia and Legacy hosts. |
 | `JustyBase.Parquet` | Internal source-only project bundled into the `JustyBase.ImportExport` package; not published separately. |
-| `JustyBase.Ai.Contracts` | Dependency-free chat models, host ports, and the SQL-execution error store shared by AI and no-AI hosts. No AI SDK, Copilot, OpenAI, or embedded-runtime dependencies. |
-| `JustyBase.Ai` | UI-agnostic AI chat logic: chat service, tool executor, OpenAI-compatible and Codex backends, prompt building, and chat model contracts. |
-| `JustyBase.Ai.Embedded` | Embedded llama.cpp (`llama-server`) GGUF model management for FIM inline completion and AI chat. |
+| `JustyBase.Ai.Contracts` | Dependency-free contracts shared by AI and no-AI hosts: git commit-message port, UI dispatcher port, and the SQL-execution error store. No AI SDK or runtime dependencies. |
+| `JustyBase.Mcp` | Read-only MCP (Model Context Protocol) server tools over a host's saved connections: schema browsing, guarded read-only queries, EXPLAIN and SQL analysis for external AI agents. |
+| `JustyBase.Ai.Embedded` | Embedded llama.cpp (`llama-server`) GGUF model management for FIM inline completion (and local git commit messages). |
 
 ## Status
 
@@ -103,7 +103,7 @@ pwsh .\eng\Verify-Local.ps1
 
 ### No-AI build
 
-The seven core libraries do not reference the AI projects and can be built without restoring any AI NuGet package. Use the solution filter to exclude `JustyBase.Ai`, `JustyBase.Ai.Embedded`, `JustyBase.Ai.Contracts`, and the AI test/probe projects:
+The core libraries do not reference the embedded-AI/MCP projects and can be built without restoring their NuGet packages. Use the solution filter to exclude `JustyBase.Ai.Embedded`, `JustyBase.Ai.Contracts`, `JustyBase.Mcp`, and the related test/probe projects:
 
 ```powershell
 dotnet restore .\JustyBase.NetezzaSql.NoAi.slnf
@@ -111,7 +111,7 @@ dotnet build .\JustyBase.NetezzaSql.NoAi.slnf -c Release
 dotnet test .\JustyBase.NetezzaSql.NoAi.slnf -c Release --filter "Category!=Performance&Category!=SqlConformance"
 ```
 
-`JustyBase.Ai.Contracts` is intentionally dependency-free and can be added to a no-AI host when it needs the shared chat model contracts; it pulls no AI SDK or runtime package.
+`JustyBase.Ai.Contracts` is intentionally dependency-free and can be added to a no-AI host when it needs the shared contracts (git commit port, UI dispatcher, execution error store); it pulls no AI SDK or runtime package.
 
 Before pushing to `master`, prefer `Verify-Local.ps1` (build, tests, coverage gates, whitespace) — see [docs/local-ci.md](docs/local-ci.md).
 
@@ -150,7 +150,7 @@ dotnet pack .\JustyBase.Netezza\JustyBase.Netezza.csproj -c Release
 dotnet pack .\JustyBase.Sqlite\JustyBase.Sqlite.csproj -c Release
 dotnet pack .\JustyBase.Core\JustyBase.Core.csproj -c Release
 dotnet pack .\JustyBase.ImportExport\JustyBase.ImportExport.csproj -c Release
-dotnet pack .\JustyBase.Ai\JustyBase.Ai.csproj -c Release
+dotnet pack .\JustyBase.Mcp\JustyBase.Mcp.csproj -c Release
 dotnet pack .\JustyBase.Ai.Embedded\JustyBase.Ai.Embedded.csproj -c Release
 ```
 
