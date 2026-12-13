@@ -4,6 +4,8 @@ All notable changes to this project will be documented here.
 
 ## Unreleased
 
+## 0.9.0 - 2026-12-13
+
 - Add `JustyBase.Mcp`: read-only MCP server library for external AI agents (connections, schema browsing, guarded `execute_query`/`explain_query`, `analyze_sql`) over the shared execution backend and risk policy; stdio transport with stderr logging, NativeAOT-probed.
 - **Breaking:** remove the built-in AI chat implementation (`JustyBase.Ai` project: Copilot/Codex/OpenAI-compatible/embedded chat backends and their Avalonia UI). FIM inline completion and git commit-message generation stay on the local llama-server (`JustyBase.Ai.Embedded`); `JustyBase.Ai.Contracts` keeps only the git port, UI dispatcher port and SQL-execution error store. Agent integration now goes through MCP.
 
