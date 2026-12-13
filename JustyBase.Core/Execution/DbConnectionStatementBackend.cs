@@ -62,6 +62,19 @@ public sealed class DbConnectionStatementBackendOptions
     /// (<see cref="DbDataReader.NextResultAsync(CancellationToken)"/>); each set surfaces
     /// one column-carrying batch run. When false only the first set is streamed.</summary>
     public bool IncludeSubsequentResultSets { get; init; } = true;
+
+    /// <summary>
+    /// How many times a priming execute that the driver rejects with its
+    /// single-active-operation guard ("already has an active operation … concurrent
+    /// commands") is retried on the SAME connection before surfacing. This happens when
+    /// a previous statement on a session-owned connection is still unwinding its abort
+    /// on the server; reconnecting instead would destroy session state (temp tables).
+    /// Zero disables the retry. Default 30.
+    /// </summary>
+    public int ActiveOperationRetryAttempts { get; init; } = 30;
+
+    /// <summary>Delay between active-operation retries. Default 100 ms.</summary>
+    public int ActiveOperationRetryDelayMs { get; init; } = 100;
 }
 
 /// <summary>
@@ -79,6 +92,12 @@ public sealed class DbConnectionStatementBackendOptions
 /// factory and a broken-connection classifier are provided, a failure before the first chunk
 /// is yielded triggers one reconnect and a single statement retry; failures mid-stream
 /// surface as-is (rows already yielded cannot be replayed).
+/// </para>
+/// <para>
+/// Priming executes rejected by a driver's single-active-operation guard (a previous
+/// statement on the same session connection still unwinding its cancel) are retried
+/// briefly on the same connection — see
+/// <see cref="DbConnectionStatementBackendOptions.ActiveOperationRetryAttempts"/>.
 /// </para>
 /// <para>
 /// Disposal never masks the statement outcome: after a cancel or a broken connection, some
@@ -103,13 +122,30 @@ public class DbConnectionStatementBackend(
         var connection = connectionFactory();
         var commands = new List<DbCommand>();
         DbDataReader? reader = null;
+        int activeOperationRetries = 0;
         try
         {
             if (_options.UseNonQueryWhen?.Invoke(sql) == true)
             {
                 var command = CreateCommand(connection, sql);
                 commands.Add(command);
-                int affected = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                int affected;
+                while (true)
+                {
+                    try
+                    {
+                        affected = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                        break;
+                    }
+                    catch (InvalidOperationException ex) when (activeOperationRetries < _options.ActiveOperationRetryAttempts
+                                                               && IsActiveOperationError(ex))
+                    {
+                        // Previous statement still unwinding on this connection: wait and retry same-connection.
+                        activeOperationRetries++;
+                        await Task.Delay(Math.Max(0, _options.ActiveOperationRetryDelayMs), cancellationToken).ConfigureAwait(false);
+                    }
+                }
+
                 yield return new SqlExecutionEvent.Batch(statementIndex, sql, [], Math.Max(affected, 0));
                 yield break;
             }
@@ -124,6 +160,8 @@ public class DbConnectionStatementBackend(
             var reconnectsUsed = 0;
             var yieldedAny = false;
 
+            DbCommand? primingCommand = null;
+
             while (true)
             {
                 // Prime the current result set (retryable only before anything was
@@ -135,8 +173,13 @@ public class DbConnectionStatementBackend(
                     {
                         if (reader is null)
                         {
-                            var command = CreateCommand(connection, sql);
-                            commands.Add(command);
+                            primingCommand ??= CreateCommand(connection, sql);
+                            if (!commands.Contains(primingCommand))
+                            {
+                                commands.Add(primingCommand);
+                            }
+
+                            var command = primingCommand;
                             try
                             {
                                 reader = _options.CommandBehavior is { } behavior
@@ -184,6 +227,20 @@ public class DbConnectionStatementBackend(
                         }
                         break;
                     }
+                    catch (InvalidOperationException ex) when (!yieldedAny
+                        && activeOperationRetries < _options.ActiveOperationRetryAttempts
+                        && IsActiveOperationError(ex))
+                    {
+                        // The previous statement on this session-owned connection is
+                        // still unwinding its abort on the server (reader drain until
+                        // ReadyForQuery), so the driver's single-operation guard
+                        // rejects this execute. Wait briefly and retry on the SAME
+                        // connection — reconnecting would destroy session state
+                        // (temp tables). The priming command is reused: a guard
+                        // rejection happens before any lease/state is taken.
+                        activeOperationRetries++;
+                        await Task.Delay(Math.Max(0, _options.ActiveOperationRetryDelayMs), cancellationToken).ConfigureAwait(false);
+                    }
                     catch (Exception ex) when (!yieldedAny
                         && reconnectsUsed == 0
                         && _options.ReconnectFactory is not null
@@ -194,6 +251,7 @@ public class DbConnectionStatementBackend(
                         reconnectsUsed++;
                         try { reader?.Dispose(); } catch (Exception) { /* disposal must not mask the retry */ }
                         reader = null;
+                        primingCommand = null;
                         names = null;
                         types = null;
                         fieldTypes = null;
@@ -307,6 +365,16 @@ public class DbConnectionStatementBackend(
             }
         }
     }
+
+    /// <summary>
+    /// True for the single-active-operation guard of drivers that serialize commands
+    /// per connection (Netezza: "The connection already has an active operation (…).
+    /// NzConnection does not support concurrent commands on one connection; …").
+    /// Both phrases are required so unrelated InvalidOperationExceptions never retry.
+    /// </summary>
+    internal static bool IsActiveOperationError(Exception ex)
+        => ex.Message.Contains("active operation", StringComparison.OrdinalIgnoreCase)
+           && ex.Message.Contains("concurrent commands", StringComparison.OrdinalIgnoreCase);
 
     private DbCommand CreateCommand(DbConnection connection, string sql)
     {
