@@ -45,7 +45,7 @@ public static class DatabaseExtensionCatalog
             new Dictionary<string, string> { ["win-x64"] = "a10fdd5f02562f71e138aa3c66f33bb4f7d605fcb125c26d82203fbe2bbca8f0" }),
         new("duckdb", "DuckDB", "DuckDB driver host (DuckDB.NET + native engine) — about 40 MB, installed on demand.",
             ["duckdb"], CatalogVersion, "justybase-driver-host-duckdb",
-            new Dictionary<string, string> { ["win-x64"] = "7a0defd98adcb6bfea6eb925d088458179a3a06bbd3b1608e7dd66ff66999f95" }),
+            new Dictionary<string, string> { ["win-x64"] = "7a0defd98adcb6bfea6eb925d088458179a3a06bbd6b1608e7dd66ff66999f95" }),
         new("oracle", "Oracle", "Oracle driver host (ODP.NET) — runs out-of-process, installed on demand.",
             ["oracle"], CatalogVersion, "justybase-driver-host-oracle",
             new Dictionary<string, string> { ["win-x64"] = "a9fa37dba0f468207fbc621ba55055e961c8b67e61047797dd2b30cf4290ad61" }),
