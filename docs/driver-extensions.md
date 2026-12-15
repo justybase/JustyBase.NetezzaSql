@@ -115,12 +115,15 @@ clear message. Resolution order (desktop): saved RPC-service draft →
 
 ## Roadmap
 
-- **Oracle sidecar** (same pattern; catalog entry already reserved) — removes
-  the last heavy in-process driver from Full builds.
-- **Collapse Full/Slim into one Slim variant** per host once Oracle joins:
-  differences today are compile-time flavor flags (desktop DuckDB/Oracle
-  descriptors, Avalonia plugin flags); with drivers externalized the flavors
-  converge and the install panel becomes the single source of optional engines.
+- **Oracle sidecar** — done (`justybase-driver-host-oracle`, package in the
+  `v0.9.0` release assets, SHA-256 pinned in the catalog). Host wiring
+  (desktop + Avalonia plugins over IPC) removes the last heavy in-process
+  driver from Full builds.
+- **Collapse Full/Slim into one variant** per host once Oracle host wiring
+  lands: differences today are compile-time flavor flags (desktop DuckDB/Oracle
+  descriptors and guards, Avalonia plugin flags, FIM flavor); with drivers
+  externalized the flavors converge and the install panel becomes the single
+  source of optional engines. Netezza and Db2 stay built-in by design.
 - `execute_many` batch RPC for row-by-row copy/import over IPC (v1 sends one
   RPC per row — fine locally, ~0.1 ms/round trip).
 - Output parameters and `CommandType.StoredProcedure` in the protocol.

@@ -25,7 +25,8 @@ New-Item -ItemType Directory -Path $output -Force | Out-Null
 
 $drivers = @(
     @{ Id = 'mysql'; Project = 'JustyBase.MySql.DriverHost\JustyBase.MySql.DriverHost.csproj'; Exe = 'justybase-driver-host-mysql' },
-    @{ Id = 'duckdb'; Project = 'JustyBase.DuckDb.DriverHost\JustyBase.DuckDb.DriverHost.csproj'; Exe = 'justybase-driver-host-duckdb' }
+    @{ Id = 'duckdb'; Project = 'JustyBase.DuckDb.DriverHost\JustyBase.DuckDb.DriverHost.csproj'; Exe = 'justybase-driver-host-duckdb' },
+    @{ Id = 'oracle'; Project = 'JustyBase.Oracle.DriverHost\JustyBase.Oracle.DriverHost.csproj'; Exe = 'justybase-driver-host-oracle' }
 )
 
 foreach ($driver in $drivers) {

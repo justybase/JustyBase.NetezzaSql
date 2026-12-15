@@ -47,6 +47,7 @@
     <Compile Remove="JustyBase.Mcp\**\*.cs" />
     <Compile Remove="JustyBase.DriverIpc\**\*.cs" />
     <Compile Remove="JustyBase.MySql.DriverHost\**\*.cs" />
+    <Compile Remove="JustyBase.Oracle.DriverHost\**\*.cs" />
     <Compile Remove="JustyBase.DuckDb.DriverHost\**\*.cs" />
     <Compile Remove="tests\**\*.cs" />
     <Compile Remove="samples\**\*.cs" />

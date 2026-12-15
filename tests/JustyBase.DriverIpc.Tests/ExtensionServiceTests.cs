@@ -80,13 +80,15 @@ public sealed class ExtensionServiceTests : IDisposable
     }
 
     [Fact]
-    public void CatalogHasMysqlAndDuckdbPackages()
+    public void CatalogHasMysqlDuckdbAndOraclePackages()
     {
         var mysql = DatabaseExtensionCatalog.Get("mysql")!;
         Assert.NotNull(DatabaseExtensionCatalog.PackageUrl(mysql));
         Assert.Contains("justybase-driver-host-mysql", DatabaseExtensionCatalog.ExeFileName(mysql));
         var duckdb = DatabaseExtensionCatalog.Get("duckdb")!;
         Assert.NotNull(DatabaseExtensionCatalog.PackageUrl(duckdb));
-        Assert.Null(DatabaseExtensionCatalog.PackageUrl(DatabaseExtensionCatalog.Get("oracle")!));
+        var oracle = DatabaseExtensionCatalog.Get("oracle")!;
+        Assert.NotNull(DatabaseExtensionCatalog.PackageUrl(oracle));
+        Assert.Contains("justybase-driver-host-oracle", DatabaseExtensionCatalog.ExeFileName(oracle));
     }
 }
