@@ -39,11 +39,32 @@ public sealed class SidecarClient : IDisposable
 {
     private static readonly ConcurrentDictionary<string, SidecarClient> Registry = new();
 
+    private static readonly Action<string>? s_envLog = CreateEnvLog();
+
+    private static Action<string>? CreateEnvLog()
+    {
+        var path = Environment.GetEnvironmentVariable("JUSTYBASE_DRIVER_HOST_LOG");
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        var gate = new object();
+        return line =>
+        {
+            try
+            {
+                lock (gate)
+                    File.AppendAllText(path, line + Environment.NewLine);
+            }
+            catch
+            {
+                // Diagnostic logging must never break the host.
+            }
+        };
+    }
+
     /// <summary>Returns the shared client for a launch descriptor (created on first use).</summary>
     public static SidecarClient GetOrCreate(DriverLaunchInfo launch, Action<string>? log = null)
     {
         ArgumentNullException.ThrowIfNull(launch);
-        return Registry.GetOrAdd(launch.CacheKey, _ => new SidecarClient(launch, log));
+        return Registry.GetOrAdd(launch.CacheKey, _ => new SidecarClient(launch, log ?? s_envLog));
     }
 
     /// <summary>Removes and disposes the shared client for a launch descriptor, if any.</summary>
@@ -164,7 +185,7 @@ public sealed class SidecarClient : IDisposable
         {
             if (_readStream is not null) return;
             ConnectTransport();
-            _readerTask = Task.Run(ReadLoopAsync);
+            _readerTask = Task.Run(() => ReadLoopAsync(_readStream!));
             // Handshake: proves the process really speaks the protocol.
             var pong = await SendPingAsync(cancellationToken).ConfigureAwait(false);
             DriverName = pong.Driver;
@@ -269,13 +290,13 @@ public sealed class SidecarClient : IDisposable
         });
     }
 
-    private async Task ReadLoopAsync()
+    private async Task ReadLoopAsync(Stream stream)
     {
         try
         {
             while (!_shutdown.IsCancellationRequested)
             {
-                var message = await DriverFraming.ReadAsync(_readStream!, _shutdown.Token).ConfigureAwait(false);
+                var message = await DriverFraming.ReadAsync(stream, _shutdown.Token).ConfigureAwait(false);
                 if (message is null) break;
                 if (message.Id != 0 && _pending.TryRemove(message.Id, out var tcs))
                     tcs.TrySetResult(message);
@@ -287,7 +308,14 @@ public sealed class SidecarClient : IDisposable
         }
         finally
         {
-            TeardownTransport(faultPending: true);
+            // Only the current generation's loop may tear down the transport:
+            // a stale loop finishing after a respawn must neither kill the new
+            // process nor fault the new generation's pending requests.
+            if (ReferenceEquals(_readStream, stream))
+            {
+                _log?.Invoke($"[driver-host] transport closed for '{DescribeLaunch()}'");
+                TeardownTransport(faultPending: true);
+            }
         }
     }
 

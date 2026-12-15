@@ -83,7 +83,30 @@ public sealed class RemoteDbConnection : DbConnection
 
     public override string Database => _databaseName;
 
-    public override string DataSource => "";
+    /// <summary>
+    /// Data source parsed from the connection string (Data Source/Server key),
+    /// mirroring what provider connections report without opening the session.
+    /// </summary>
+    public override string DataSource
+    {
+        get
+        {
+            try
+            {
+                var builder = new DbConnectionStringBuilder { ConnectionString = _connectionString };
+                foreach (var key in new[] { "Data Source", "Server", "DataSource" })
+                {
+                    if (builder.TryGetValue(key, out var value) && value is string s && s.Length > 0)
+                        return s;
+                }
+            }
+            catch
+            {
+                // Malformed connection string: report empty like an unopened provider.
+            }
+            return "";
+        }
+    }
 
     /// <summary>Provider server version captured at open (falls back to the driver-host version).</summary>
     public override string ServerVersion => _serverVersion ?? _client.DriverVersion ?? "";

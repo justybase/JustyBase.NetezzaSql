@@ -255,23 +255,31 @@ public static class DriverFraming
             ?? throw new InvalidDataException("Empty driver frame payload.");
     }
 
-    /// <summary>Serializes and writes one frame. Callers synchronize concurrent writers.</summary>
+    /// <summary>
+    /// Serializes and writes one frame as a single buffer in one write.
+    /// The token intentionally does NOT apply to the write itself: cancelling
+    /// between header and payload (or mid-payload) would leave a partial frame
+    /// on the wire and permanently desynchronize the stream — observed live as
+    /// JSON parse errors ('0x00' inside a string) in the sidecar after cancels.
+    /// Callers synchronize concurrent writers and may cancel while waiting
+    /// for the write gate, before any byte is emitted.
+    /// </summary>
     public static async Task WriteAsync(Stream stream, DriverMessage message, CancellationToken cancellationToken = default)
     {
         var payload = JsonSerializer.SerializeToUtf8Bytes(message, Info);
-        var header = new byte[4];
-        BinaryPrimitives.WriteInt32LittleEndian(header, payload.Length);
-        await stream.WriteAsync(header, cancellationToken).ConfigureAwait(false);
-        await stream.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
+        var frame = new byte[4 + payload.Length];
+        BinaryPrimitives.WriteInt32LittleEndian(frame, payload.Length);
+        payload.CopyTo(frame.AsSpan(4));
+        await stream.WriteAsync(frame, CancellationToken.None).ConfigureAwait(false);
     }
 
     /// <summary>Synchronous frame write for fire-and-forget paths (cancel/close from Dispose).</summary>
     public static void Write(Stream stream, DriverMessage message)
     {
         var payload = JsonSerializer.SerializeToUtf8Bytes(message, Info);
-        Span<byte> header = stackalloc byte[4];
-        BinaryPrimitives.WriteInt32LittleEndian(header, payload.Length);
-        stream.Write(header);
-        stream.Write(payload);
+        var frame = new byte[4 + payload.Length];
+        BinaryPrimitives.WriteInt32LittleEndian(frame, payload.Length);
+        payload.CopyTo(frame.AsSpan(4));
+        stream.Write(frame);
     }
 }

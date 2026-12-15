@@ -10,12 +10,12 @@ internal static class Program
             args,
             configureCommand: static (command, message) =>
             {
-                if (command is OracleCommand oracleCommand)
-                {
-                    if (message.BindByName)
-                        oracleCommand.BindByName = true;
-                    if (message.InitialLongFetchSize > 0)
-                        oracleCommand.InitialLONGFetchSize = message.InitialLongFetchSize;
-                }
+                // NOTE: InitialLongFetchSize is deliberately NOT applied here:
+                // its setter throws NullReferenceException inside ODP.NET under
+                // NativeAOT trimming (verified live against the stack trace).
+                // LONG columns (e.g. DATA_DEFAULT) therefore arrive empty over
+                // IPC; DBMS_METADATA-based DDL generation is unaffected.
+                if (command is OracleCommand oracleCommand && message.BindByName)
+                    oracleCommand.BindByName = true;
             });
 }

@@ -146,7 +146,7 @@ public sealed class DriverHostRunner(
         }
         catch (Exception ex)
         {
-            Log($"handler {request.Kind} failed: {ex.Message}");
+            Log($"handler {request.Kind} failed: {ex}");
             if (request.Id != 0)
             {
                 try { await RespondErrorAsync(output, request, "error", ex.Message, ct).ConfigureAwait(false); }
@@ -360,7 +360,7 @@ public sealed class DriverHostRunner(
         return cols;
     }
 
-    private static List<DriverValue> EncodeRow(DbDataReader reader)
+    private static List<DriverValue> EncodeRow(DbDataReader reader, IReadOnlyList<DriverColumn>? cols = null)
     {
         var row = new List<DriverValue>(reader.FieldCount);
         for (var i = 0; i < reader.FieldCount; i++)
@@ -374,16 +374,44 @@ public sealed class DriverHostRunner(
             // Provider LOB types arrive as live handles from GetValue; materialize
             // them here (sidecar owns the driver types) by field-type name, so the
             // shared runner stays provider-agnostic.
-            var value = reader.GetFieldType(i)?.FullName switch
+            object? value;
+            if (cols is not null && i < cols.Count &&
+                string.Equals(cols[i].DbTypeName, "Long", StringComparison.OrdinalIgnoreCase))
             {
-                "Oracle.ManagedDataAccess.Types.OracleClob" or "Oracle.ManagedDataAccess.Types.OracleString"
-                    => reader.GetString(i),
-                "Oracle.ManagedDataAccess.Types.OracleBlob" => ReadAllBytes(reader, i),
-                _ => reader.GetValue(i),
-            };
+                // Oracle LONG: GetValue returns empty unless InitialLONGFetchSize is
+                // set (which itself faults under AOT trimming). Streaming GetChars
+                // fetches the value chunk by chunk without that property.
+                value = ReadLongAsString(reader, i);
+            }
+            else
+            {
+                value = reader.GetFieldType(i)?.FullName switch
+                {
+                    "Oracle.ManagedDataAccess.Types.OracleClob" or "Oracle.ManagedDataAccess.Types.OracleString"
+                        => reader.GetString(i),
+                    "Oracle.ManagedDataAccess.Types.OracleBlob" => ReadAllBytes(reader, i),
+                    _ => reader.GetValue(i),
+                };
+            }
             row.Add(DriverValueCodec.Encode(value));
         }
         return row;
+    }
+
+    private static string ReadLongAsString(DbDataReader reader, int ordinal)
+    {
+        var buffer = new char[1024];
+        var builder = new System.Text.StringBuilder();
+        long offset = 0;
+        while (true)
+        {
+            var read = reader.GetChars(ordinal, offset, buffer, 0, buffer.Length);
+            if (read == 0) break;
+            builder.Append(buffer, 0, (int)read);
+            offset += read;
+            if (read < buffer.Length) break;
+        }
+        return builder.ToString();
     }
 
     private static byte[] ReadAllBytes(DbDataReader reader, int ordinal)
@@ -437,6 +465,7 @@ public sealed class DriverHostRunner(
         }
         catch (Exception ex)
         {
+            Log($"execute_reader failed: {ex}");
             _execs.TryRemove(request.Exec, out _);
             session.Gate.Release();
             await RespondErrorAsync(output, request, "error", ex.Message, ct).ConfigureAwait(false);
@@ -481,7 +510,7 @@ public sealed class DriverHostRunner(
         }
 
         var cols = CaptureColumns(reader);
-        _ = ProduceAsync(exec, session, reader, command);
+        _ = ProduceAsync(exec, session, reader, command, cols);
         await WriteAsync(output, new DriverMessage
         {
             Kind = "ok",
@@ -492,16 +521,17 @@ public sealed class DriverHostRunner(
         }, ct).ConfigureAwait(false);
     }
 
-    private async Task ProduceAsync(ExecState exec, SessionState session, DbDataReader reader, DbCommand command)
+    private async Task ProduceAsync(ExecState exec, SessionState session, DbDataReader reader, DbCommand command, List<DriverColumn> cols)
     {
         var writer = exec.Messages.Writer;
+        var currentCols = cols;
         try
         {
             while (!exec.Cts.IsCancellationRequested)
             {
                 var rows = new List<List<DriverValue>>(ProducerBatchRows);
                 while (rows.Count < ProducerBatchRows && await reader.ReadAsync(exec.Cts.Token).ConfigureAwait(false))
-                    rows.Add(EncodeRow(reader));
+                    rows.Add(EncodeRow(reader, currentCols));
 
                 if (rows.Count > 0)
                 {
@@ -512,7 +542,8 @@ public sealed class DriverHostRunner(
                 // Result exhausted: move to the next result set (meta frame) or finish.
                 if (await reader.NextResultAsync(exec.Cts.Token).ConfigureAwait(false))
                 {
-                    await writer.WriteAsync(new DriverMessage { Kind = "meta", Cols = CaptureColumns(reader) }, exec.Cts.Token).ConfigureAwait(false);
+                    currentCols = CaptureColumns(reader);
+                    await writer.WriteAsync(new DriverMessage { Kind = "meta", Cols = currentCols }, exec.Cts.Token).ConfigureAwait(false);
                     continue;
                 }
 
