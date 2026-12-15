@@ -37,18 +37,18 @@ public static class DatabaseExtensionCatalog
     private const string ReleaseBaseUrl =
         "https://github.com/justybase/JustyBase.NetezzaSql/releases/download/v" + CatalogVersion + "/";
 
-    /// <summary>All catalog entries (MySQL and DuckDB available; Oracle planned).</summary>
+    /// <summary>All catalog entries (MySQL, DuckDB and Oracle available).</summary>
     public static IReadOnlyList<DatabaseExtensionEntry> Entries { get; } =
     [
         new("mysql", "MySQL", "MySQL 8 driver host (MySqlConnector) — runs out-of-process, installed on demand.",
             ["mysql"], CatalogVersion, "justybase-driver-host-mysql",
-            new Dictionary<string, string> { ["win-x64"] = "e49d3509dee75b408603b1690acdc58578ef6fa560500d6f951d144795b0110a" }),
+            new Dictionary<string, string> { ["win-x64"] = "a10fdd5f02562f71e138aa3c66f33bb4f7d605fcb125c26d82203fbe2bbca8f0" }),
         new("duckdb", "DuckDB", "DuckDB driver host (DuckDB.NET + native engine) — about 40 MB, installed on demand.",
             ["duckdb"], CatalogVersion, "justybase-driver-host-duckdb",
-            new Dictionary<string, string> { ["win-x64"] = "a59943b1e52e07657668451ad0a87494fbef22452c44faf3efd732b730eca568" }),
+            new Dictionary<string, string> { ["win-x64"] = "7a0defd98adcb6bfea6eb925d088458179a3a06bbd3b1608e7dd66ff66999f95" }),
         new("oracle", "Oracle", "Oracle driver host (ODP.NET) — runs out-of-process, installed on demand.",
             ["oracle"], CatalogVersion, "justybase-driver-host-oracle",
-            new Dictionary<string, string> { ["win-x64"] = "bb6bf3b2791c85bcebb7ed757b1b895fdc2c351b5690dc928f36411c98539a68" }),
+            new Dictionary<string, string> { ["win-x64"] = "a9fa37dba0f468207fbc621ba55055e961c8b67e61047797dd2b30cf4290ad61" }),
     ];
 
     /// <summary>Finds an entry by id (case-insensitive), or null.</summary>

@@ -251,35 +251,52 @@ public static class DriverFraming
             read += n;
         }
 
-        return JsonSerializer.Deserialize(payload, Info)
-            ?? throw new InvalidDataException("Empty driver frame payload.");
+        try
+        {
+            return JsonSerializer.Deserialize(payload, Info)
+                ?? throw new InvalidDataException("Empty driver frame payload.");
+        }
+        catch (JsonException ex)
+        {
+            var snippet = Encoding.UTF8.GetString(payload, 0, Math.Min(payload.Length, 220));
+            var hex = Convert.ToHexString(payload.AsSpan(0, Math.Min(payload.Length, 160)));
+            throw new InvalidDataException(
+                $"Bad driver frame ({payload.Length} bytes): {snippet} [{ex.Message}] hex={hex}", ex);
+        }
     }
 
     /// <summary>
-    /// Serializes and writes one frame as a single buffer in one write.
-    /// The token intentionally does NOT apply to the write itself: cancelling
-    /// between header and payload (or mid-payload) would leave a partial frame
-    /// on the wire and permanently desynchronize the stream — observed live as
-    /// JSON parse errors ('0x00' inside a string) in the sidecar after cancels.
-    /// Callers synchronize concurrent writers and may cancel while waiting
-    /// for the write gate, before any byte is emitted.
+    /// Serializes and writes one frame, then flushes it to the wire.
+    /// Deliberately synchronous: <c>Process.StandardInput.BaseStream</c> is a
+    /// buffered <c>FileStream</c>. Mixing sync <c>Write</c>
+    /// (fire-and-forget paths) with async <c>WriteAsync</c> (request path)
+    /// let async frames bypass bytes still sitting in the sync buffer, splicing
+    /// frames mid-payload (observed live as torn <c>close_exec</c> frames with the
+    /// next header inside the previous payload). Write + Flush uses one consistent
+    /// path and guarantees the whole frame is on the wire before the caller's
+    /// write gate is released. The token intentionally does NOT apply to the write
+    /// itself — cancelling mid-frame would desynchronize the stream; callers may
+    /// cancel while waiting for the write gate, before any byte is emitted.
     /// </summary>
-    public static async Task WriteAsync(Stream stream, DriverMessage message, CancellationToken cancellationToken = default)
+    public static Task WriteAsync(Stream stream, DriverMessage message, CancellationToken cancellationToken = default)
     {
-        var payload = JsonSerializer.SerializeToUtf8Bytes(message, Info);
-        var frame = new byte[4 + payload.Length];
-        BinaryPrimitives.WriteInt32LittleEndian(frame, payload.Length);
-        payload.CopyTo(frame.AsSpan(4));
-        await stream.WriteAsync(frame, CancellationToken.None).ConfigureAwait(false);
+        Write(stream, message);
+        return Task.CompletedTask;
     }
 
-    /// <summary>Synchronous frame write for fire-and-forget paths (cancel/close from Dispose).</summary>
+    /// <summary>Synchronous frame write (all write paths route here: build, write, flush).</summary>
     public static void Write(Stream stream, DriverMessage message)
+    {
+        stream.Write(BuildFrame(message));
+        stream.Flush();
+    }
+
+    private static byte[] BuildFrame(DriverMessage message)
     {
         var payload = JsonSerializer.SerializeToUtf8Bytes(message, Info);
         var frame = new byte[4 + payload.Length];
         BinaryPrimitives.WriteInt32LittleEndian(frame, payload.Length);
         payload.CopyTo(frame.AsSpan(4));
-        stream.Write(frame);
+        return frame;
     }
 }

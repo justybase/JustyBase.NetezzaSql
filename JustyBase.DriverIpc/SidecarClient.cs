@@ -302,9 +302,10 @@ public sealed class SidecarClient : IDisposable
                     tcs.TrySetResult(message);
             }
         }
-        catch
+        catch (Exception ex)
         {
             // Stream ended or faulted: fall through to teardown.
+            _log?.Invoke($"[driver-host] read loop ended for '{DescribeLaunch()}': {ex.Message}");
         }
         finally
         {
