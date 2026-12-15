@@ -12,7 +12,7 @@ public sealed record DatabaseExtensionEntry(
     IReadOnlyList<string> EngineKinds,
     string Version,
     string SidecarBaseName,
-    string? PackageSha256);
+    IReadOnlyDictionary<string, string>? PackageSha256ByRid);
 
 /// <summary>Installed state of one extension.</summary>
 public sealed record DatabaseExtensionState(
@@ -35,15 +35,17 @@ public static class DatabaseExtensionCatalog
     public const string CatalogVersion = "0.9.0";
 
     private const string ReleaseBaseUrl =
-        "https://github.com/justybase/JustyBase.NetezzaSql/releases/download/extensions-v" + CatalogVersion + "/";
+        "https://github.com/justybase/JustyBase.NetezzaSql/releases/download/v" + CatalogVersion + "/";
 
     /// <summary>All catalog entries (MySQL and DuckDB available; Oracle planned).</summary>
     public static IReadOnlyList<DatabaseExtensionEntry> Entries { get; } =
     [
         new("mysql", "MySQL", "MySQL 8 driver host (MySqlConnector) — runs out-of-process, installed on demand.",
-            ["mysql"], CatalogVersion, "justybase-driver-host-mysql", null),
+            ["mysql"], CatalogVersion, "justybase-driver-host-mysql",
+            new Dictionary<string, string> { ["win-x64"] = "e66cb66baddce18ada80483a191b43922613c1db47d7dbd2df9f9267ac6f03d4" }),
         new("duckdb", "DuckDB", "DuckDB driver host (DuckDB.NET + native engine) — about 40 MB, installed on demand.",
-            ["duckdb"], CatalogVersion, "justybase-driver-host-duckdb", null),
+            ["duckdb"], CatalogVersion, "justybase-driver-host-duckdb",
+            new Dictionary<string, string> { ["win-x64"] = "d4666fd7ee315b8a13f2419e0d398155e454b24e7a26dfcaa41ca6643f31bd7c" }),
         new("oracle", "Oracle (planned)", "Oracle driver host — planned; Oracle currently runs in-process in Full builds.",
             ["oracle"], CatalogVersion, "justybase-driver-host-oracle", null),
     ];
@@ -144,7 +146,9 @@ public sealed class DatabaseExtensionService(string extensionsRoot)
                 await using var file = File.Create(tempZip);
                 await response.Content.CopyToAsync(file, cancellationToken).ConfigureAwait(false);
             }
-            await InstallFromZipAsync(id, tempZip, entry.PackageSha256, cancellationToken).ConfigureAwait(false);
+            var expectedSha = entry.PackageSha256ByRid is not null
+                && entry.PackageSha256ByRid.TryGetValue(DatabaseExtensionCatalog.CurrentRid, out var sha) ? sha : null;
+            await InstallFromZipAsync(id, tempZip, expectedSha, cancellationToken).ConfigureAwait(false);
             progress?.Report($"{entry.DisplayName} extension installed.");
         }
         finally

@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <PublishAot>true</PublishAot>
     <IsAotCompatible>true</IsAotCompatible>
+    <IsPackable>false</IsPackable>
     <!-- DuckDB.NET.Data emits IL2104/IL3053 trim warnings (same set the desktop
          host tolerates with TreatWarningsAsErrors=false); the paths used here
          (open/execute/read) are covered by loopback tests. -->

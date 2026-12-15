@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <PublishAot>true</PublishAot>
     <IsAotCompatible>true</IsAotCompatible>
+    <IsPackable>false</IsPackable>
     <AssemblyName>justybase-driver-host-mysql</AssemblyName>
     <RootNamespace>JustyBase.MySql.DriverHost</RootNamespace>
     <PackageId>JustyBase.MySql.DriverHost</PackageId>
