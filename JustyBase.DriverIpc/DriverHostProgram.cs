@@ -19,7 +19,8 @@ public static class DriverHostProgram
 {
     /// <summary>Runs the sidecar for <paramref name="driverName"/> until EOF/shutdown.</summary>
     public static async Task<int> RunAsync(
-        Func<DbConnection> createConnection, string driverName, string[] args, CancellationToken cancellationToken = default)
+        Func<DbConnection> createConnection, string driverName, string[] args, CancellationToken cancellationToken = default,
+        Action<DbCommand, DriverMessage>? configureCommand = null)
     {
         ArgumentNullException.ThrowIfNull(createConnection);
         var version = Assembly.GetEntryAssembly()?.GetName().Version?.ToString() ?? "0.0.0";
@@ -47,7 +48,7 @@ public static class DriverHostProgram
                     var client = await listener.AcceptTcpClientAsync(cancellationToken).ConfigureAwait(false);
                     _ = Task.Run(async () =>
                     {
-                        var runner = new DriverHostRunner(createConnection, driverName, version, Console.Error);
+                        var runner = new DriverHostRunner(createConnection, driverName, version, Console.Error, configureCommand);
                         var stream = client.GetStream();
                         try { await runner.RunAsync(stream, stream, cancellationToken).ConfigureAwait(false); }
                         finally { client.Dispose(); }
@@ -61,7 +62,7 @@ public static class DriverHostProgram
             return 0;
         }
 
-        var stdioRunner = new DriverHostRunner(createConnection, driverName, version, Console.Error);
+        var stdioRunner = new DriverHostRunner(createConnection, driverName, version, Console.Error, configureCommand);
         await stdioRunner.RunAsync(Console.OpenStandardInput(), Console.OpenStandardOutput(), cancellationToken).ConfigureAwait(false);
         return 0;
     }

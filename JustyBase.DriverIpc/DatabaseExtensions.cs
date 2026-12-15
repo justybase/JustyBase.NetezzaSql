@@ -42,13 +42,13 @@ public static class DatabaseExtensionCatalog
     [
         new("mysql", "MySQL", "MySQL 8 driver host (MySqlConnector) — runs out-of-process, installed on demand.",
             ["mysql"], CatalogVersion, "justybase-driver-host-mysql",
-            new Dictionary<string, string> { ["win-x64"] = "880d97b935f4ce99bbaa5a5d603f3cdf8e6b51ee191d01e5776e4e18805b672d" }),
+            new Dictionary<string, string> { ["win-x64"] = "59ee454bfdce3c0c660b642b4a55e4985d1b90ad29d93f3c994aa15c6f333fd1" }),
         new("duckdb", "DuckDB", "DuckDB driver host (DuckDB.NET + native engine) — about 40 MB, installed on demand.",
             ["duckdb"], CatalogVersion, "justybase-driver-host-duckdb",
-            new Dictionary<string, string> { ["win-x64"] = "e164bce72941aafa9240603f050ef0a5016260dc369a237d193d3eb18b81a5c7" }),
+            new Dictionary<string, string> { ["win-x64"] = "a5bae462e32bcaba59a2d5ad977fc32608b3d49fe6302014528a1d37b9e6aeeb" }),
         new("oracle", "Oracle", "Oracle driver host (ODP.NET) — runs out-of-process, installed on demand.",
             ["oracle"], CatalogVersion, "justybase-driver-host-oracle",
-            new Dictionary<string, string> { ["win-x64"] = "10156f8a1541f026a7cfa796c96eb793b18eecee0a0b9d5682c5eff342267aa7" }),
+            new Dictionary<string, string> { ["win-x64"] = "980ef63461271aa220b33db1ad6374c0f598107cec6e81dd3d35fe92ef8bf9ea" }),
     ];
 
     /// <summary>Finds an entry by id (case-insensitive), or null.</summary>

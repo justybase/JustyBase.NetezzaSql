@@ -85,7 +85,10 @@ public sealed class RemoteDbConnection : DbConnection
 
     public override string DataSource => "";
 
-    public override string ServerVersion => _client.DriverVersion ?? "";
+    /// <summary>Provider server version captured at open (falls back to the driver-host version).</summary>
+    public override string ServerVersion => _serverVersion ?? _client.DriverVersion ?? "";
+
+    private string? _serverVersion;
 
     public override ConnectionState State => _state;
 
@@ -141,6 +144,7 @@ public sealed class RemoteDbConnection : DbConnection
         }
 
         _databaseName = response.Database ?? _databaseName;
+        _serverVersion = response.ServerVersion;
         _openedGeneration = _client.Generation;
         SetState(ConnectionState.Open);
     }

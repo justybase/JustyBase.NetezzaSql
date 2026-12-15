@@ -105,6 +105,22 @@ public sealed class DriverMessage
     /// <summary>True when a zero-field result was drained and finished at execute time.</summary>
     [JsonPropertyName("done")]
     public bool Done { get; set; }
+
+    /// <summary>Server version reported by the provider connection at open (DbConnection.ServerVersion).</summary>
+    [JsonPropertyName("srv")]
+    public string? ServerVersion { get; set; }
+
+    /// <summary>Request named binding (provider-specific; applied by the sidecar command hook, e.g. Oracle BindByName).</summary>
+    [JsonPropertyName("bbn")]
+    public bool BindByName { get; set; }
+
+    /// <summary>Provider initial LONG fetch size hint (0 = provider default; e.g. Oracle InitialLONGFetchSize).</summary>
+    [JsonPropertyName("ilfs")]
+    public int InitialLongFetchSize { get; set; }
+
+    /// <summary>Output parameter values (in parameter order) returned after execute_nonquery/execute_scalar.</summary>
+    [JsonPropertyName("outs")]
+    public List<DriverValue>? Outs { get; set; }
 }
 
 /// <summary>One command parameter: name + tagged value (+ optional size/db-type hints).</summary>
@@ -121,6 +137,10 @@ public sealed class DriverParam
 
     [JsonPropertyName("size")]
     public int? Size { get; set; }
+
+    /// <summary>Parameter direction: "Input" (default), "Output" or "InputOutput".</summary>
+    [JsonPropertyName("dir")]
+    public string? Direction { get; set; }
 }
 
 /// <summary>Column metadata sent by the sidecar for each result set.</summary>

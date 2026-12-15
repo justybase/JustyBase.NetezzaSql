@@ -39,6 +39,24 @@ public sealed class FakeProviderTests
         Assert.False(await reader.NextResultAsync());
     }
 
+    [Fact]
+    public async Task OutputParameterValueCopiesBackAfterNonQuery()
+    {
+        await using var host = await LoopbackTestHost.StartAsync(() => new FakeConnection());
+        await using var connection = new RemoteDbConnection(host.Client, "fake");
+        await connection.OpenAsync();
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = "fake proc";
+        var output = command.CreateParameter();
+        output.ParameterName = "p_out";
+        output.Direction = ParameterDirection.Output;
+        command.Parameters.Add(output);
+
+        Assert.Equal(1, await command.ExecuteNonQueryAsync());
+        Assert.Equal("out-result", output.Value);
+    }
+
     private sealed class FakeConnection : DbConnection
     {
         private ConnectionState _state = ConnectionState.Closed;
@@ -72,7 +90,15 @@ public sealed class FakeProviderTests
         protected override DbParameter CreateDbParameter() => new FakeParameter();
         public override void Cancel() { }
         public override void Prepare() { }
-        public override int ExecuteNonQuery() => -1;
+        public override int ExecuteNonQuery()
+        {
+            foreach (DbParameter p in Parameters)
+            {
+                if (p.Direction != ParameterDirection.Input)
+                    p.Value = "out-result";
+            }
+            return 1;
+        }
         public override object? ExecuteScalar() => null;
 
         protected override DbDataReader ExecuteDbDataReader(CommandBehavior behavior) =>

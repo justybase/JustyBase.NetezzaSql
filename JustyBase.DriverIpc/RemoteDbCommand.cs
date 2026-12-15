@@ -32,6 +32,19 @@ public sealed class RemoteDbCommand : DbCommand
     /// <inheritdoc/>
     public override bool DesignTimeVisible { get; set; }
 
+    /// <summary>
+    /// Requests named parameter binding in the sidecar (e.g. Oracle
+    /// <c>BindByName</c>). Applied by the sidecar's command hook; ignored by
+    /// providers that bind by name/tabular position anyway.
+    /// </summary>
+    public bool BindByName { get; set; }
+
+    /// <summary>
+    /// Initial LONG fetch size hint forwarded to the sidecar command hook
+    /// (e.g. Oracle <c>InitialLONGFetchSize</c>); 0 = provider default.
+    /// </summary>
+    public int InitialLongFetchSize { get; set; }
+
     /// <inheritdoc/>
     public override int CommandTimeout { get; set; } = 30;
 
@@ -101,6 +114,7 @@ public sealed class RemoteDbCommand : DbCommand
                 Value = DriverValueCodec.Encode(p.Value),
                 DbType = p.DbType == DbType.Object ? null : p.DbType.ToString(),
                 Size = p.Size > 0 ? p.Size : null,
+                Direction = p.Direction == ParameterDirection.Input ? null : p.Direction.ToString(),
             });
         }
         return list;
@@ -110,6 +124,16 @@ public sealed class RemoteDbCommand : DbCommand
     {
         if (response.Kind == "error")
             throw new RemoteDbException(response.Code ?? "error", response.Message ?? "Driver host error.");
+    }
+
+    /// <summary>Copies output parameter values from an execute response back into the command parameters (in order).</summary>
+    private void ApplyOuts(DriverMessage response)
+    {
+        if (response.Outs is null) return;
+        var outputs = _parameters.Items.Where(p => p.Direction != ParameterDirection.Input).ToList();
+        var count = Math.Min(outputs.Count, response.Outs.Count);
+        for (var i = 0; i < count; i++)
+            outputs[i].Value = DriverValueCodec.Decode(response.Outs[i]) ?? DBNull.Value;
     }
 
     /// <summary>Sends an execute request with one transparent session-reopen retry.</summary>
@@ -147,6 +171,8 @@ public sealed class RemoteDbCommand : DbCommand
             Params = EncodeParams(),
             Timeout = CommandTimeout,
             SchemaOnly = behavior.HasFlag(CommandBehavior.SchemaOnly),
+            BindByName = BindByName,
+            InitialLongFetchSize = InitialLongFetchSize,
         }, cancellationToken).ConfigureAwait(false);
         ThrowIfError(response);
         _currentExecId = execId;
@@ -177,8 +203,11 @@ public sealed class RemoteDbCommand : DbCommand
                 Sql = CommandText,
                 Params = EncodeParams(),
                 Timeout = CommandTimeout,
+                BindByName = BindByName,
+                InitialLongFetchSize = InitialLongFetchSize,
             }, cancellationToken).ConfigureAwait(false);
             ThrowIfError(response);
+            ApplyOuts(response);
             return response.Affected ?? -1;
         }
         finally
@@ -210,8 +239,11 @@ public sealed class RemoteDbCommand : DbCommand
                 Sql = CommandText,
                 Params = EncodeParams(),
                 Timeout = CommandTimeout,
+                BindByName = BindByName,
+                InitialLongFetchSize = InitialLongFetchSize,
             }, cancellationToken).ConfigureAwait(false);
             ThrowIfError(response);
+            ApplyOuts(response);
             return DriverValueCodec.Decode(response.Value);
         }
         finally
@@ -221,22 +253,17 @@ public sealed class RemoteDbCommand : DbCommand
     }
 }
 
-/// <summary>Input-only parameter carried to the sidecar (output parameters are not supported in v1).</summary>
+/// <summary>
+/// Parameter carried to the sidecar. Input, Output and InputOutput are
+/// supported; output values are copied back after execute_nonquery/scalar.
+/// </summary>
 public sealed class RemoteDbParameter : DbParameter
 {
     /// <inheritdoc/>
     public override DbType DbType { get; set; } = DbType.Object;
 
     /// <inheritdoc/>
-    public override ParameterDirection Direction
-    {
-        get => ParameterDirection.Input;
-        set
-        {
-            if (value != ParameterDirection.Input)
-                throw new NotSupportedException("RemoteDbParameter supports input parameters only.");
-        }
-    }
+    public override ParameterDirection Direction { get; set; } = ParameterDirection.Input;
 
     /// <inheritdoc/>
     public override bool IsNullable { get; set; }

@@ -15,7 +15,8 @@ public sealed class DriverHostRunner(
     Func<DbConnection> createConnection,
     string driverName,
     string driverVersion,
-    TextWriter? log = null)
+    TextWriter? log = null,
+    Action<DbCommand, DriverMessage>? configureCommand = null)
 {
     private const int ProducerBatchRows = 500;
 
@@ -183,6 +184,7 @@ public sealed class DriverHostRunner(
             Id = request.Id,
             Session = request.Session,
             Database = SafeDatabaseName(connection),
+            ServerVersion = SafeServerVersion(connection),
         };
         await WriteAsync(output, response, ct).ConfigureAwait(false);
     }
@@ -190,6 +192,11 @@ public sealed class DriverHostRunner(
     private static string? SafeDatabaseName(DbConnection connection)
     {
         try { return connection.Database; } catch { return null; }
+    }
+
+    private static string? SafeServerVersion(DbConnection connection)
+    {
+        try { return connection.ServerVersion; } catch { return null; }
     }
 
     private async Task HandleCloseAsync(DriverMessage request, Stream output, CancellationToken ct)
@@ -310,10 +317,13 @@ public sealed class DriverHostRunner(
                 if (p.DbType is not null && Enum.TryParse<DbType>(p.DbType, ignoreCase: true, out var dbType))
                     parameter.DbType = dbType;
                 if (p.Size is { } size) parameter.Size = size;
+                if (p.Direction is not null && Enum.TryParse<ParameterDirection>(p.Direction, ignoreCase: true, out var direction))
+                    parameter.Direction = direction;
                 parameter.Value = DriverValueCodec.Decode(p.Value) ?? DBNull.Value;
                 command.Parameters.Add(parameter);
             }
         }
+        configureCommand?.Invoke(command, request);
         return command;
     }
 
@@ -354,8 +364,47 @@ public sealed class DriverHostRunner(
     {
         var row = new List<DriverValue>(reader.FieldCount);
         for (var i = 0; i < reader.FieldCount; i++)
-            row.Add(reader.IsDBNull(i) ? DriverValue.Null : DriverValueCodec.Encode(reader.GetValue(i)));
+        {
+            if (reader.IsDBNull(i))
+            {
+                row.Add(DriverValue.Null);
+                continue;
+            }
+
+            // Provider LOB types arrive as live handles from GetValue; materialize
+            // them here (sidecar owns the driver types) by field-type name, so the
+            // shared runner stays provider-agnostic.
+            var value = reader.GetFieldType(i)?.FullName switch
+            {
+                "Oracle.ManagedDataAccess.Types.OracleClob" or "Oracle.ManagedDataAccess.Types.OracleString"
+                    => reader.GetString(i),
+                "Oracle.ManagedDataAccess.Types.OracleBlob" => ReadAllBytes(reader, i),
+                _ => reader.GetValue(i),
+            };
+            row.Add(DriverValueCodec.Encode(value));
+        }
         return row;
+    }
+
+    private static byte[] ReadAllBytes(DbDataReader reader, int ordinal)
+    {
+        var length = reader.GetBytes(ordinal, 0, null, 0, 0);
+        if (length > int.MaxValue)
+            throw new InvalidDataException("LOB value exceeds the 2 GB IPC limit.");
+        var buffer = new byte[(int)length];
+        var read = reader.GetBytes(ordinal, 0, buffer, 0, buffer.Length);
+        return read == buffer.Length ? buffer : buffer[..(int)read];
+    }
+
+    private static List<DriverValue>? CollectOuts(DbCommand command)
+    {
+        List<DriverValue>? outs = null;
+        foreach (DbParameter parameter in command.Parameters)
+        {
+            if (parameter.Direction != ParameterDirection.Input)
+                (outs ??= []).Add(DriverValueCodec.Encode(parameter.Value));
+        }
+        return outs;
     }
 
     private async Task HandleExecuteReaderAsync(DriverMessage request, Stream output, CancellationToken ct)
@@ -574,6 +623,7 @@ public sealed class DriverHostRunner(
                         Session = request.Session,
                         Exec = request.Exec,
                         Value = DriverValueCodec.Encode(value),
+                        Outs = CollectOuts(command),
                     }, ct).ConfigureAwait(false);
                 }
                 else
@@ -586,6 +636,7 @@ public sealed class DriverHostRunner(
                         Session = request.Session,
                         Exec = request.Exec,
                         Affected = affected,
+                        Outs = CollectOuts(command),
                     }, ct).ConfigureAwait(false);
                 }
             }
