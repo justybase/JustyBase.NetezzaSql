@@ -117,8 +117,17 @@ clear message. Resolution order (desktop): saved RPC-service draft →
 
 - **Oracle sidecar** — done (`justybase-driver-host-oracle`, package in the
   `v0.9.0` release assets, SHA-256 pinned in the catalog). Host wiring
-  (desktop + Avalonia plugins over IPC) removes the last heavy in-process
-  driver from Full builds.
+  (desktop + Avalonia plugins over IPC) is complete and ODP.NET is no longer
+  linked into either host. Known limitation: ODP.NET's
+  `OracleCommand.InitialLONGFetchSize` setter throws `NullReferenceException`
+  under NativeAOT trimming, so the sidecar deliberately does not apply that
+  hint and LONG-typed columns (notably `ALL_TAB_COLUMNS.DATA_DEFAULT`) arrive
+  empty over IPC; `DBMS_METADATA`-based DDL is unaffected because it reads the
+  full object definition. `GetChars` streaming was also verified to return
+  empty for these columns under trimming. CLOB/BLOB/RAW values are
+  materialized by the sidecar and arrive as strings/byte arrays (protocol also
+  carries `BindByName`/`InitialLongFetchSize` command hints and output
+  parameters, with `Direction`/`Outs` copied back).
 - **Collapse Full/Slim into one variant** per host once Oracle host wiring
   lands: differences today are compile-time flavor flags (desktop DuckDB/Oracle
   descriptors and guards, Avalonia plugin flags, FIM flavor); with drivers
@@ -126,7 +135,8 @@ clear message. Resolution order (desktop): saved RPC-service draft →
   source of optional engines. Netezza and Db2 stay built-in by design.
 - `execute_many` batch RPC for row-by-row copy/import over IPC (v1 sends one
   RPC per row — fine locally, ~0.1 ms/round trip).
-- Output parameters and `CommandType.StoredProcedure` in the protocol.
+- `CommandType.StoredProcedure` in the protocol (output parameters are already
+  supported).
 - Publish extension packages from CI (the AOT job already publishes both
   sidecars per RID as a compile smoke).
 
