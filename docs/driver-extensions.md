@@ -137,8 +137,9 @@ clear message. Resolution order (desktop): saved RPC-service draft →
   RPC per row — fine locally, ~0.1 ms/round trip).
 - `CommandType.StoredProcedure` in the protocol (output parameters are already
   supported).
-- Publish extension packages from CI (the AOT job already publishes both
-  sidecars per RID as a compile smoke).
+- Publish extension packages from CI (the AOT job already publishes all three
+  sidecars - MySQL, DuckDB, Oracle - per RID and EOF-smokes them as a compile
+  check).
 
 ## Security notes
 

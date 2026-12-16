@@ -115,12 +115,13 @@ jobs:
         run: |
           dotnet publish JustyBase.MySql.DriverHost/JustyBase.MySql.DriverHost.csproj -c Release -r ${{ matrix.rid }} -o artifacts/aot/mysql-host
           dotnet publish JustyBase.DuckDb.DriverHost/JustyBase.DuckDb.DriverHost.csproj -c Release -r ${{ matrix.rid }} -o artifacts/aot/duckdb-host
+          dotnet publish JustyBase.Oracle.DriverHost/JustyBase.Oracle.DriverHost.csproj -c Release -r ${{ matrix.rid }} -o artifacts/aot/oracle-host
 
       - name: Smoke driver hosts (EOF exit)
         shell: pwsh
         run: |
           $suffix = if ($IsWindows) { '.exe' } else { '' }
-          foreach ($hostExe in @("./artifacts/aot/mysql-host/justybase-driver-host-mysql$suffix", "./artifacts/aot/duckdb-host/justybase-driver-host-duckdb$suffix")) {
+          foreach ($hostExe in @("./artifacts/aot/mysql-host/justybase-driver-host-mysql$suffix", "./artifacts/aot/duckdb-host/justybase-driver-host-duckdb$suffix", "./artifacts/aot/oracle-host/justybase-driver-host-oracle$suffix")) {
             '' | & $hostExe
             if ($LASTEXITCODE -ne 0) { throw "Driver host $hostExe failed with code $LASTEXITCODE." }
           }
